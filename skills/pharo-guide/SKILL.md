@@ -30,7 +30,8 @@ than letting source stand in for it.
   [Pharo coding](pharo-references/pharo-coding.md).
 - Reading an answer closely, rewriting methods, or acting on a warning:
   [tool reference](pharo-references/tool-reference.md).
-- Loading a project: the `pharo-project-load` skill.
+- Loading a project, or checking a checkout on another Pharo version:
+  the `pharo-project-load` skill.
 - Moving code between the image and its files, or saying what is committed:
   the `pharo-image-sync` skill.
 - Reproducing smalltalkCI or GitHub failures: the `pharo-ci-repro` skill.
