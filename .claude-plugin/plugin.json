@@ -14,5 +14,21 @@
     "pharo",
     "smalltalk",
     "mcp"
-  ]
+  ],
+  "icon": "./.claude-plugin/icon.png",
+  "network": {
+    "hosts": [
+      "registry.npmjs.org",
+      "files.pharo.org",
+      "get.pharo.org",
+      "mooc.pharo.org",
+      "rmod-files.lille.inria.fr",
+      "github.com",
+      "api.github.com",
+      "*.githubusercontent.com",
+      "registry-1.docker.io",
+      "auth.docker.io",
+      "production.cloudflare.docker.com"
+    ]
+  }
 }
