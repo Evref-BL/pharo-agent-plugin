@@ -3,7 +3,7 @@
   "owner": {
     "name": "Evref-BL"
   },
-  "description": "Live Pharo images and Pharo skills for coding agents.",
+  "description": "Live Pharo images.",
   "plugins": [
     {
       "name": "pharo-agent",

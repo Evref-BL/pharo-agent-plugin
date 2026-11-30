@@ -1,9 +1,8 @@
 # pharo-agent
 
-A plugin that gives a coding agent live Pharo images. The agent creates,
-starts, stops and deletes images, and works inside the running ones: classes,
-methods, senders, tests, refactorings, critiques, Iceberg, and the rest of
-what a Pharo IDE does.
+Live Pharo images. The agent creates, starts, stops and deletes images, and
+works inside the running ones: classes, methods, senders, tests,
+refactorings, critiques, Iceberg, and the rest of what a Pharo IDE does.
 
 ## What it is made of
 

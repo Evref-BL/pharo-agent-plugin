@@ -2,7 +2,7 @@
   "name": "@evref-bl/pharo-agent",
   "version": "1.4.0",
   "private": false,
-  "description": "Live Pharo images for coding agents: PLexus's MCP server and MCP's Pharo skills, as a plugin.",
+  "description": "Live Pharo images.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
