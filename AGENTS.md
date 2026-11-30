@@ -38,3 +38,9 @@ the plugin, run from npm with `npx`.
 
 - `npm test`. It never starts a Pharo image: the server test starts the
   declared server on a store of its own, where no image runs.
+
+## Issues and pull requests
+
+Read `CONTRIBUTING.md` before opening either. `gh issue create --body` and
+`gh pr create --body` skip the forms in `.github/`: write their headings
+yourself.
