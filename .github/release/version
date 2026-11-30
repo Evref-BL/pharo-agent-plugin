@@ -1,0 +1,2 @@
+# Prints the plugin's version, which scripts/set-version.mjs sets.
+node -p "require('./package.json').version"
