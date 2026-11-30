@@ -2,7 +2,7 @@
   "name": "pharo-agent",
   "displayName": "Pharo Agent",
   "version": "1.4.0",
-  "description": "Develop in Pharo, the live object-oriented language inspired by Smalltalk: create and run Pharo images, then read, change, test and refactor their code while it runs, and commit it with Git.",
+  "description": "Create and run Pharo images, then browse, change, test and refactor their code live.",
   "author": {
     "name": "Evref-BL",
     "url": "https://github.com/Evref-BL"

@@ -1,11 +1,7 @@
 # pharo-agent
 
-Develop in [Pharo](https://pharo.org), the live object-oriented language
-inspired by Smalltalk, where code changes inside the running program, its
-image. The agent creates, starts, stops and deletes images, and works inside
-the running ones as Pharo's own tools do: it reads and changes classes and
-methods, finds senders, runs tests, applies refactorings and critiques, and
-commits with Iceberg, Pharo's Git client.
+Create and run [Pharo](https://pharo.org) images, then browse, change, test
+and refactor their code live.
 
 ## What it is made of
 
