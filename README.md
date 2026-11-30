@@ -1,5 +1,7 @@
 # pharo-agent
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Evref-BL/pharo-agent-plugin/badge)](https://scorecard.dev/viewer/?uri=github.com/Evref-BL/pharo-agent-plugin)
+
 A plugin that gives a coding agent live Pharo images. The agent creates,
 starts, stops and deletes images, and works inside the running ones: classes,
 methods, senders, tests, refactorings, critiques, Iceberg, and the rest of
