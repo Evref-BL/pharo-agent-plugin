@@ -1,8 +1,11 @@
 # pharo-agent
 
-Live Pharo images. The agent creates, starts, stops and deletes images, and
-works inside the running ones: classes, methods, senders, tests,
-refactorings, critiques, Iceberg, and the rest of what a Pharo IDE does.
+Develop in [Pharo](https://pharo.org), the live object-oriented language
+inspired by Smalltalk, where code changes inside the running program, its
+image. The agent creates, starts, stops and deletes images, and works inside
+the running ones as Pharo's own tools do: it reads and changes classes and
+methods, finds senders, runs tests, applies refactorings and critiques, and
+commits with Iceberg, Pharo's Git client.
 
 ## What it is made of
 
