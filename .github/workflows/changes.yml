@@ -24,8 +24,9 @@ jobs:
         with:
           fetch-depth: 0
 
-      # UNTESTED lists the paths no check reads: the tests read README.md, LICENSE and the skills. Any other path runs every
-      # check, and so does a run with no base to compare with (a new branch, a
+      # UNTESTED lists the paths no check reads: the tests read the READMEs,
+      # LICENSE and everything in plugin/. Any other path runs every check,
+      # and so does a run with no base to compare with (a new branch, a
       # dispatch). --no-renames lists both sides of a move.
       - name: Tell whether a check reads what changed
         id: changes

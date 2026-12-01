@@ -42,7 +42,7 @@ function main(argv) {
   const key = host.trim().toLowerCase();
   if (key === "claude" || key === "claude-code") {
     console.error(
-      "pharo-agent: Claude Code installs the plugin itself: /plugin marketplace add Evref-BL/pharo-agent-plugin, then /plugin install pharo-agent@evref-bl.",
+      "pharo-agent: Claude Code installs the plugin itself: /plugin install pharo-agent --marketplace Evref-BL/pharo-agent-plugin.",
     );
     return 1;
   }

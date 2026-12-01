@@ -14,11 +14,7 @@
   },
   "files": [
     "src",
-    "skills",
-    ".mcp.json",
-    "plugin.json",
-    ".agents",
-    ".claude-plugin",
+    "plugin",
     "README.md",
     "LICENSE"
   ],
@@ -29,9 +25,9 @@
     "test": "node --test test/*.test.js",
     "skills": "node scripts/build-skills.mjs",
     "package:check": "npm pack --dry-run",
-    "pin-readme": "node scripts/pin-readme.mjs"
+    "pin-plexus": "node scripts/pin-plexus.mjs"
   },
-  "dependencies": {
+  "devDependencies": {
     "@evref-bl/pharo-mcp": "4.10.0",
     "@evref-bl/plexus": "1.7.0"
   }

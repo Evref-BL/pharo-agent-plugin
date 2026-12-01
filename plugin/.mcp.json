@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "pharo": {
+      "command": "npx",
+      "args": [
+        "--yes",
+        "@evref-bl/plexus@1.7.0",
+        "mcp",
+        "--project-env",
+        "CLAUDE_PROJECT_DIR"
+      ]
+    }
+  }
+}

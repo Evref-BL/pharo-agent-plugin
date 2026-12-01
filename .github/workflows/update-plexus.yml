@@ -93,11 +93,11 @@ jobs:
           MCP_VERSION: ${{ steps.release.outputs.mcp_version }}
           PLEXUS_VERSION: ${{ steps.release.outputs.plexus_version }}
         run: |
-          current_mcp_version="$(node -p 'require("./package.json").dependencies["@evref-bl/pharo-mcp"] ?? ""')"
+          current_mcp_version="$(node -p 'require("./package.json").devDependencies["@evref-bl/pharo-mcp"] ?? ""')"
           if [[ -z "$current_mcp_version" ]]; then
             exit 0
           fi
-          current_plexus_version="$(node -p 'require("./package.json").dependencies["@evref-bl/plexus"]')"
+          current_plexus_version="$(node -p 'require("./package.json").devDependencies["@evref-bl/plexus"]')"
           if [[ "$current_mcp_version" == "$MCP_VERSION" && "$current_plexus_version" == "$PLEXUS_VERSION" ]]; then
             exit 0
           fi
@@ -116,13 +116,13 @@ jobs:
           }
           wait_for_npm "@evref-bl/pharo-mcp@${MCP_VERSION}"
           wait_for_npm "@evref-bl/plexus@${PLEXUS_VERSION}"
-          npm install --save-exact --ignore-scripts \
+          npm install --save-dev --save-exact --ignore-scripts \
             "@evref-bl/pharo-mcp@${MCP_VERSION}" \
             "@evref-bl/plexus@${PLEXUS_VERSION}"
-          # The skills are copies of the pinned pharo-mcp's, and the README
-          # names the pinned PLexus.
+          # The skills are copies of the pinned pharo-mcp's, and the server
+          # declaration and the READMEs name the pinned PLexus.
           npm run skills
-          npm run pin-readme
+          npm run pin-plexus
           npm test
           echo "needed=true" >> "$GITHUB_OUTPUT"
 

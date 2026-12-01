@@ -13,8 +13,8 @@ function readJson(relativePath) {
 
 test("package and host manifests share the plugin identity", () => {
   const packageJson = readJson("package.json");
-  const agentPlugin = readJson("plugin.json");
-  const claudePlugin = readJson(".claude-plugin/plugin.json");
+  const agentPlugin = readJson("plugin/plugin.json");
+  const claudePlugin = readJson("plugin/.claude-plugin/plugin.json");
 
   assert.equal(packageJson.name, "@evref-bl/pharo-agent");
   assert.equal(packageJson.repository.url, "git+https://github.com/Evref-BL/pharo-agent-plugin.git");
@@ -27,27 +27,32 @@ test("package and host manifests share the plugin identity", () => {
 // The skills are MCP's for the images PLexus creates, so they come from the
 // MCP release PLexus loads.
 test("pins the pharo-mcp release PLexus loads into the images it creates", () => {
-  assert.equal(readJson("package.json").dependencies["@evref-bl/pharo-mcp"], defaultPharoMcpVersion);
+  assert.equal(readJson("package.json").devDependencies["@evref-bl/pharo-mcp"], defaultPharoMcpVersion);
 });
 
-// Claude Code installs a plugin's dependencies only when each is a registry
-// package pinned to an exact version.
-test("depends on exact registry versions only", () => {
+// A release names the releases it was tested with, and the server's command
+// names the PLexus release exactly. The installer needs none of them: npx
+// fetches nothing but the installer.
+test("pins exact registry versions, none of which the installer needs", () => {
   const packageJson = readJson("package.json");
-  assert.equal(packageJson.devDependencies, undefined);
-  for (const [name, version] of Object.entries(packageJson.dependencies)) {
+  assert.equal(packageJson.dependencies, undefined);
+  for (const [name, version] of Object.entries(packageJson.devDependencies)) {
     assert.match(version, /^\d+\.\d+\.\d+$/, name);
   }
 });
 
-test("runs the server of the PLexus it pins, in the host's project", () => {
-  const plexus = readJson("node_modules/@evref-bl/plexus/package.json");
-  assert.equal(plexus.version, readJson("package.json").dependencies["@evref-bl/plexus"]);
-  assert.deepEqual(readJson(".mcp.json"), {
+// The plugin's folder holds no package.json, so a host installs nothing into
+// it: npx fetches the PLexus release package.json pins, and the project is the
+// one Claude Code sets in the server's environment, named rather than
+// expanded in its arguments.
+test("runs the PLexus it pins, in the project Claude Code names", () => {
+  const plexus = readJson("package.json").devDependencies["@evref-bl/plexus"];
+  assert.equal(readJson("node_modules/@evref-bl/plexus/package.json").version, plexus);
+  assert.deepEqual(readJson("plugin/.mcp.json"), {
     mcpServers: {
       pharo: {
-        command: "node",
-        args: [`\${CLAUDE_PLUGIN_ROOT}/node_modules/@evref-bl/plexus/${plexus.bin.plexus}`, "mcp", "--project", "${CLAUDE_PROJECT_DIR}"],
+        command: "npx",
+        args: ["--yes", `@evref-bl/plexus@${plexus}`, "mcp", "--project-env", "CLAUDE_PROJECT_DIR"],
       },
     },
   });
@@ -55,43 +60,53 @@ test("runs the server of the PLexus it pins, in the host's project", () => {
 
 // The release workflow moves stable to a release once its tag exists, so the
 // marketplace never names a tag not made yet, nor serves main.
-test("the Claude Code marketplace installs from stable", () => {
+test("the Claude Code marketplace installs the plugin's folder from stable", () => {
   const [plugin] = readJson(".claude-plugin/marketplace.json").plugins;
   assert.equal(plugin.name, "pharo-agent");
-  assert.deepEqual(plugin.source, { source: "github", repo: "Evref-BL/pharo-agent-plugin", ref: "stable" });
+  assert.deepEqual(plugin.source, {
+    source: "git-subdir",
+    url: "https://github.com/Evref-BL/pharo-agent-plugin.git",
+    path: "plugin",
+    ref: "stable",
+  });
 });
 
-test("the Codex marketplace exposes the plugin from the repository root", () => {
+test("the Codex marketplace exposes the plugin's folder", () => {
   const [plugin] = readJson(".agents/plugins/marketplace.json").plugins;
   assert.equal(plugin.name, "pharo-agent");
-  assert.equal(plugin.source, "./");
+  assert.equal(plugin.source, "./plugin");
 });
 
 test("feedback skill names the release it ships with", () => {
   const packageJson = readJson("package.json");
-  const skill = fs.readFileSync(path.join(root, "skills/pharo-feedback/SKILL.md"), "utf8");
+  const skill = fs.readFileSync(path.join(root, "plugin/skills/pharo-feedback/SKILL.md"), "utf8");
   assert.ok(skill.includes(`\`pharo-agent ${packageJson.version}\``));
 });
 
-test("the README names the PLexus release it pins", () => {
-  const plexus = readJson("package.json").dependencies["@evref-bl/plexus"];
-  const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
-  const links = [...readme.matchAll(/Evref-BL\/PLexus\/(?:blob|tree)\/([^/\s)]+)/g)].map((match) => match[1]);
-  const commands = [...readme.matchAll(/@evref-bl\/plexus@([^"\s]+)/g)].map((match) => match[1]);
+test("the plugin's page links PLexus's documentation as of the release it pins", () => {
+  const plexus = readJson("package.json").devDependencies["@evref-bl/plexus"];
+  const page = fs.readFileSync(path.join(root, "plugin/README.md"), "utf8");
+  const links = [...page.matchAll(/Evref-BL\/PLexus\/(?:blob|tree)\/([^/\s)]+)/g)].map((match) => match[1]);
   assert.ok(links.length > 0);
   for (const ref of links) assert.equal(ref, `v${plexus}`);
-  for (const version of commands) assert.equal(version, plexus);
 });
 
-// A host installs the plugin's dependencies from its lock. The release train
-// refreshes it after set-version.mjs; a lock that disagrees would install
-// other versions than the release names.
+// The plugin directory scans plugin/ alone, and a host installs nothing into
+// it: it holds only what a host reads.
+test("the plugin's folder holds only what a host reads", () => {
+  const entries = fs.readdirSync(path.join(root, "plugin")).filter((name) => name !== ".DS_Store");
+  assert.deepEqual(entries.sort(), [".claude-plugin", ".mcp.json", "README.md", "plugin.json", "skills"]);
+});
+
+// CI and the release train install from the lock, which the train refreshes
+// after set-version.mjs; a lock that disagrees would test other versions than
+// the release names.
 test("the lock records the release and its pins", () => {
   const packageJson = readJson("package.json");
   const lock = readJson("package-lock.json");
   assert.equal(lock.version, packageJson.version);
   assert.equal(lock.packages[""].version, packageJson.version);
-  assert.deepEqual(lock.packages[""].dependencies, packageJson.dependencies);
+  assert.deepEqual(lock.packages[""].devDependencies, packageJson.devDependencies);
 });
 
 // npm and GitHub find the licence by its text, not by package.json.

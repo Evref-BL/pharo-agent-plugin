@@ -10,28 +10,31 @@ import test from "node:test";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 /**
- * The server `.mcp.json` declares, started as a host starts it: the plugin's
- * variables expanded, in a home of its own, away from the settings file a
- * user's telemetry lives in.
+ * The server `plugin/.mcp.json` declares, started as Claude Code starts it,
+ * with the project in CLAUDE_PROJECT_DIR. The PLexus npx would fetch is the
+ * one installed here, which the package test holds to the same release. It
+ * runs in a home of its own, away from the settings file a user's telemetry
+ * lives in.
  */
 function startDeclaredServer(project, home) {
-  const declared = JSON.parse(fs.readFileSync(path.join(root, ".mcp.json"), "utf8")).mcpServers.pharo;
-  const expand = (text) =>
-    text.replaceAll("${CLAUDE_PLUGIN_ROOT}", root).replaceAll("${CLAUDE_PROJECT_DIR}", project);
-  const command = declared.command === "node" ? process.execPath : declared.command;
+  const declared = JSON.parse(fs.readFileSync(path.join(root, "plugin/.mcp.json"), "utf8")).mcpServers.pharo;
+  const [, , ...args] = declared.args;
+  const plexus = path.join(root, "node_modules/@evref-bl/plexus");
+  const cli = path.join(plexus, JSON.parse(fs.readFileSync(path.join(plexus, "package.json"), "utf8")).bin.plexus);
   const environment = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("OTEL_") && !name.startsWith("PLEXUS_")));
-  return spawn(command, declared.args.map(expand), {
-    env: { ...environment, PLEXUS_HOME: home, XDG_CONFIG_HOME: home, XDG_CACHE_HOME: home, APPDATA: home, LOCALAPPDATA: home },
+  return spawn(process.execPath, [cli, ...args], {
+    env: {
+      ...environment,
+      CLAUDE_PROJECT_DIR: project,
+      PLEXUS_HOME: home,
+      XDG_CONFIG_HOME: home,
+      XDG_CACHE_HOME: home,
+      APPDATA: home,
+      LOCALAPPDATA: home,
+    },
     stdio: ["pipe", "pipe", "inherit"],
   });
 }
-
-test("the declared server is started in the project the host opened", () => {
-  const declared = JSON.parse(fs.readFileSync(path.join(root, ".mcp.json"), "utf8")).mcpServers.pharo;
-  const project = declared.args.indexOf("--project");
-  assert.notEqual(project, -1);
-  assert.equal(declared.args[project + 1], "${CLAUDE_PROJECT_DIR}");
-});
 
 test("the declared server serves the image tools and the instructions", async () => {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "pharo-agent-server-"));

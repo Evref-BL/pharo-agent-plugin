@@ -24,8 +24,8 @@ export function thisRelease(root = packageRoot) {
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
   return {
     version: manifest.version,
-    plexus: manifest.dependencies["@evref-bl/plexus"],
-    skills: path.join(root, "skills"),
+    plexus: manifest.devDependencies["@evref-bl/plexus"],
+    skills: path.join(root, "plugin", "skills"),
   };
 }
 

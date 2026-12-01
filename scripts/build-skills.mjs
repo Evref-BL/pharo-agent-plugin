@@ -11,7 +11,7 @@ import { templateDirectory } from "@evref-bl/pharo-mcp";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
-/** The skills this repository writes itself; every other directory of skills/ is built. */
+/** The skills this repository writes itself; every other directory of plugin/skills/ is built. */
 export const ownSkills = ["pharo-feedback"];
 
 /** The skill that carries MCP's guide and its references. */
@@ -55,5 +55,5 @@ export function buildSkills(templates, skillsDirectory) {
 export const pinnedTemplates = templateDirectory();
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  buildSkills(pinnedTemplates, path.join(root, "skills"));
+  buildSkills(pinnedTemplates, path.join(root, "plugin", "skills"));
 }
