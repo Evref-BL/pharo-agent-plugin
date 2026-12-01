@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { hosts, install, Refusal, skillsDirectory, thisRelease } from "../src/install.js";
+import { hosts, install, Refusal, skillsDirectory, thisRelease } from "./install.js";
 
 const usage = `Usage: pharo-agent install --host <codex|opencode>
 

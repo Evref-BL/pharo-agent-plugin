@@ -10,10 +10,9 @@
   },
   "type": "module",
   "bin": {
-    "pharo-agent": "bin/pharo-agent.js"
+    "pharo-agent": "src/cli.js"
   },
   "files": [
-    "bin",
     "src",
     "skills",
     ".mcp.json",

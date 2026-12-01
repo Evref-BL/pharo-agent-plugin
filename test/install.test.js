@@ -172,7 +172,7 @@ test("the command installs, refuses, and reads its command line", (t) => {
   // Offline, the fetch of PLexus fails at once, and the install still succeeds.
   const env = { ...process.env, npm_config_offline: "true", npm_config_cache: path.join(project, ".npm-cache") };
   const run = (...args) =>
-    spawnSync(process.execPath, [path.join(root, "bin/pharo-agent.js"), ...args], { cwd: project, encoding: "utf8", env });
+    spawnSync(process.execPath, [path.join(root, "src/cli.js"), ...args], { cwd: project, encoding: "utf8", env });
 
   const installed = run("install", "--host", "OpenCode");
   assert.equal(installed.status, 0, installed.stderr);
