@@ -22,10 +22,8 @@ into the images it creates.
 
 - Node 22.15 or later, with `node` and `npm` on the `PATH` the agent host
   runs with.
-- [Pharo Launcher](https://pharo-project.github.io/pharo-launcher/), which is
-  where templates and VMs come from.
-- Network access to create an image: the Launcher downloads its template and
-  VM, and the image loads MCP from GitHub.
+- Network access to create an image: PLexus downloads its template and VM,
+  and the image loads MCP from GitHub.
 
 ## Installing
 
@@ -75,13 +73,13 @@ from hiding its tools inside `execute`.
 
 ## What the agent gets
 
-**Images of its own.** The `image_*` tools list the launcher's templates,
-create an image from one, start, stop and delete it, and list the images and
-which run. A project's images are those of its scope, the name of the
-project's directory, so projects whose directories share a name share their
-images. An image takes one writer, so an agent creates one per subject rather
-than share one.
-[PLexus's documentation](https://github.com/Evref-BL/PLexus/blob/v1.4.0/docs/mcp-server.md)
+**Images of its own.** The `image_*` tools list the templates files.pharo.org
+publishes, create an image from one, start, stop and delete it, and list the
+images and which run. A project's images are those of its scope, the name of
+the project's directory, so projects whose directories share a name share
+their images. An image takes one writer, so an agent creates one per subject
+rather than share one. [PLexus's
+documentation](https://github.com/Evref-BL/PLexus/blob/v1.4.0/docs/mcp-server.md)
 says what each tool does.
 
 **The tools of each running image.** Every call names the image it is for: a
@@ -119,8 +117,7 @@ Installing the plugin in Claude Code installs its npm dependencies,
 `@evref-bl/plexus` and `@evref-bl/pharo-mcp` with theirs, from
 `registry.npmjs.org`: the exact versions `package-lock.json` pins, without
 install scripts. The server is `node` running PLexus from them. PLexus runs
-Pharo Launcher and the Pharo VMs it downloads; the `pharo-ci-repro` skill
-runs Docker.
+the Pharo VMs it downloads; the `pharo-ci-repro` skill runs Docker.
 
 PLexus talks to the images it starts over `127.0.0.1` only. Beyond that, the
 plugin and its skills reach these hosts, which `.claude-plugin/plugin.json`
@@ -128,7 +125,7 @@ declares under `network.hosts`:
 
 | Host | When |
 | --- | --- |
-| `files.pharo.org`, `mooc.pharo.org`, `rmod-files.lille.inria.fr`, `github.com`, `*.githubusercontent.com` | Pharo Launcher fetches its template list from `files.pharo.org`, then the template and VM an image is created from, from where that list says. |
+| `files.pharo.org`, `mooc.pharo.org`, `rmod-files.lille.inria.fr`, `github.com`, `*.githubusercontent.com` | PLexus reads the template catalog on `files.pharo.org`, then downloads the template an image is created from where the catalog says, and its VM from `files.pharo.org`. |
 | `github.com` | A new image clones [MCP](https://github.com/Evref-BL/MCP) and its dependencies; a project the agent loads is cloned from its repository. |
 | `api.github.com` | The `pharo-feedback` skill searches and, once you approve, files issues with `gh`. |
 | `registry-1.docker.io`, `auth.docker.io`, `production.cloudflare.docker.com`, `get.pharo.org` | The `pharo-ci-repro` skill pulls the smalltalkCI Docker image, which downloads a Pharo image. |
