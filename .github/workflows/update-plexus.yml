@@ -50,13 +50,12 @@ jobs:
 
           # The dispatch that starts this workflow is sent the moment a publish
           # returns, and npm's metadata lags behind it. Asked once, ten seconds
-          # after pharo-launcher-mcp 0.2.0 was published, the registry answered
-          # 404 for a version that installed without complaint minutes later,
+          # after a publish, the registry answered 404 for a version that
+          # installed without complaint minutes later,
           # and that consumer's whole update stopped at this step. The install
           # below needs these versions fetchable anyway, so wait for the
-          # registry rather than racing it. Its lag is not bounded: the
-          # pharo-launcher-mcp 1.1.0 publish of 2026-11-27 took four minutes to
-          # show, five seconds past the 225 such a wait gave it then. Wait by
+          # registry rather than racing it. Its lag is not bounded: a publish
+          # of 2026-11-27 took four minutes to show, five seconds past the 225 such a wait gave it then. Wait by
           # the clock, well within the job's timeout.
           wait_for_version() {
             local package="$1" version="$2" deadline=$((SECONDS + 900))
