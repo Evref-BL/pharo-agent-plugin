@@ -1,10 +1,11 @@
 # pharo-agent contributor guide
 
-The plugin is manifests, a server declaration and skills: `.mcp.json` starts
-PLexus's `plexus mcp` from the plugin's dependencies, in the host's project.
-Its one piece of code is the installer, `pharo-agent install`, which writes
-the skills and the server entry into a project for the hosts that cannot take
-the plugin, run from npm with `npx`.
+The plugin is the `plugin/` folder: manifests, a server declaration and
+skills. `plugin/.mcp.json` runs the PLexus release the plugin pins with
+`npx`, in the project the host names. The rest of the repository builds,
+tests and publishes it, with its one piece of code: the installer,
+`pharo-agent install`, which writes the skills and the server entry into a
+project for the hosts that cannot take the plugin, run from npm with `npx`.
 
 ## Boundaries
 
@@ -14,22 +15,28 @@ the plugin, run from npm with `npx`.
   skills here, apart from `pharo-feedback`, are copies built from the pinned
   `@evref-bl/pharo-mcp` by `npm run skills`. Fix them in MCP's templates;
   never edit a copy.
-- This repository owns the manifests, the marketplaces, `.mcp.json`, the
-  `pharo-feedback` skill and the release.
+- This repository owns the manifests, the marketplaces, the server
+  declaration, the `pharo-feedback` skill and the release.
 
 ## Rules
 
-- Pin dependencies to exact released versions. A host installs them only
-  then, and a release is a combination that was tested.
+- `plugin/` holds only what a host reads. The plugin directory scans that
+  folder alone, and a host installs nothing into it: no `package.json`, no
+  dependencies.
+- Pin dependencies to exact released versions: a release names the PLexus
+  and MCP it was tested with. `npx` resolves PLexus's own dependencies within
+  its ranges when a user first starts a release. `package.json` is the one
+  place the PLexus pin is written; `npm run pin-plexus` moves it into
+  `plugin/.mcp.json` and the plugin's page.
 - The `@evref-bl/pharo-mcp` pin is the MCP release PLexus loads into the
   images it creates. `update-plexus.yml` moves both pins, rebuilds the
-  skills and moves the README's PLexus release with them.
+  skills and runs `pin-plexus`.
 - `scripts/set-version.mjs` moves every reference to the release: the
   manifests and the feedback skill's version.
 - The marketplaces install from `stable`, which the release workflow moves to
   a release once its tag exists.
-- A release is major when what the README's Versions section lists changes,
-  a tool's name or arguments included.
+- A release is major when what the Versions section of `plugin/README.md`
+  lists changes, a tool's name or arguments included.
 - Nothing is written into a user's project but by the installer, which
   writes only what the host reads: the skills, its record of them, and the
   server entry, keeping every other key and skill.

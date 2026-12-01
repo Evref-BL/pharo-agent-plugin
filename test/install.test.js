@@ -22,7 +22,7 @@ function read(directory, file) {
 
 test("the server entry runs the PLexus the release pins, in the project", () => {
   const release = thisRelease();
-  assert.equal(release.plexus, JSON.parse(read(root, "package.json")).dependencies["@evref-bl/plexus"]);
+  assert.equal(release.plexus, JSON.parse(read(root, "package.json")).devDependencies["@evref-bl/plexus"]);
   assert.deepEqual(serverCommand(release.plexus), ["npx", "--yes", `@evref-bl/plexus@${release.plexus}`, "mcp", "--project", "."]);
 });
 

@@ -28,24 +28,24 @@ test("the skills are the pinned pharo-mcp's, as npm run skills writes them", () 
   const built = fs.mkdtempSync(path.join(os.tmpdir(), "pharo-agent-skills-"));
   try {
     for (const own of ownSkills) {
-      fs.cpSync(path.join(root, "skills", own), path.join(built, own), { recursive: true });
+      fs.cpSync(path.join(root, "plugin", "skills", own), path.join(built, own), { recursive: true });
     }
     buildSkills(pinnedTemplates, built);
-    assert.deepEqual(filesOf(path.join(root, "skills")), filesOf(built), "run npm run skills and commit what it writes");
+    assert.deepEqual(filesOf(path.join(root, "plugin", "skills")), filesOf(built), "run npm run skills and commit what it writes");
   } finally {
     fs.rmSync(built, { recursive: true, force: true });
   }
 });
 
 test("every skill has the name of its directory", () => {
-  for (const name of fs.readdirSync(path.join(root, "skills"))) {
-    const skill = fs.readFileSync(path.join(root, "skills", name, "SKILL.md"), "utf8");
+  for (const name of fs.readdirSync(path.join(root, "plugin", "skills"))) {
+    const skill = fs.readFileSync(path.join(root, "plugin", "skills", name, "SKILL.md"), "utf8");
     assert.match(skill, new RegExp(`^---\\nname: ${name}\\ndescription: \\S`), name);
   }
 });
 
 test("the guide's links reach files the plugin ships", () => {
-  const guide = path.join(root, "skills", guideSkill);
+  const guide = path.join(root, "plugin", "skills", guideSkill);
   const text = fs.readFileSync(path.join(guide, "SKILL.md"), "utf8");
   const links = [...text.matchAll(/\]\(([^)]+)\)/g)].map((match) => match[1]);
   assert.ok(links.length > 0);
@@ -53,7 +53,7 @@ test("the guide's links reach files the plugin ships", () => {
     assert.ok(fs.existsSync(path.join(guide, link)), link);
   }
   for (const [, skill] of text.matchAll(/the `(pharo-[a-z-]+)` skill/g)) {
-    assert.ok(fs.existsSync(path.join(root, "skills", skill, "SKILL.md")), skill);
+    assert.ok(fs.existsSync(path.join(root, "plugin", "skills", skill, "SKILL.md")), skill);
   }
   assert.doesNotMatch(text, /skills\/pharo-/);
 });

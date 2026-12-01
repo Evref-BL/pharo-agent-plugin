@@ -8,8 +8,9 @@
     {
       "name": "pharo-agent",
       "source": {
-        "source": "github",
-        "repo": "Evref-BL/pharo-agent-plugin",
+        "source": "git-subdir",
+        "url": "https://github.com/Evref-BL/pharo-agent-plugin.git",
+        "path": "plugin",
         "ref": "stable"
       }
     }
