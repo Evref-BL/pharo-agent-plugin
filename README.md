@@ -1,9 +1,7 @@
 # pharo-agent
 
-A plugin that gives a coding agent live Pharo images. The agent creates,
-starts, stops and deletes images, and works inside the running ones: classes,
-methods, senders, tests, refactorings, critiques, Iceberg, and the rest of
-what a Pharo IDE does.
+Create and run [Pharo](https://pharo.org) images, then browse, change, test
+and refactor their code live.
 
 ## What it is made of
 
@@ -102,6 +100,19 @@ or needed a workaround, and for steps the guidance never asked for, and draft
 issues for the tools' maintainers, or a pull request where the fix is small.
 It searches for existing issues first, and files only what you approve.
 
+## What you can ask
+
+Ask in your own words; the agent picks the tools. For example:
+
+- "Create a Pharo 14 image for this project and load its baseline from
+  `src`."
+- "Find the senders of `#printOn:` in the `MyApp-Core` package, then run its
+  tests."
+- "Rename the class `OrderLine` to `InvoiceLine`, run the package's tests,
+  and export the change to the repository."
+- "`ParserTest>>#testEmptyInput` fails: find out why, fix it, and show me
+  the diff."
+
 ## What it runs and reaches
 
 Installing the plugin in Claude Code installs its npm dependencies,
@@ -131,6 +142,40 @@ PLexus traces the calls it serves with OpenTelemetry once its settings name an
 exporter, and sends nothing otherwise.
 [PLexus's observability guide](https://github.com/Evref-BL/PLexus/blob/v1.4.0/docs/observability.md)
 says where the settings go and what each span holds.
+
+## Privacy
+
+The plugin collects nothing about you, and sends nothing about you or your
+code anywhere: no analytics, and no telemetry unless you set it up. Images,
+the code in them and what they log stay on your machine until you delete
+them. Only this leaves it:
+
+- the requests for the downloads and clones that
+  [What it runs and reaches](#what-it-runs-and-reaches) lists;
+- the issues and pull requests `pharo-feedback` drafts, filed on GitHub under
+  your account once you approve each one;
+- traces, to an exporter you configure yourself ([Tracing](#tracing)).
+
+## Troubleshooting
+
+- **The `pharo` server does not start.** The host needs Node 22.15 or later,
+  with `node` and `npm` on the `PATH` it runs with. In Claude Code, `/mcp`
+  shows the server's state.
+- **An image takes no calls, or a stop lost changes.** Ask the agent to
+  recover it: the `pharo-mcp-recovery` skill keeps the image's files, logs
+  and change history before it restarts or replaces it.
+- **A call reaches the wrong image.** Name the image; `image_list` says which
+  run.
+- **A tool fails or misleads the agent.** Ask it for feedback on the Pharo
+  tools: `pharo-feedback` drafts the issue.
+
+## Support
+
+- Questions and bugs:
+  [issues](https://github.com/Evref-BL/pharo-agent-plugin/issues) on this
+  repository.
+- Security: report a vulnerability privately with **Report a vulnerability**
+  on this repository's **Security** tab, not in an issue.
 
 ## Versions
 
