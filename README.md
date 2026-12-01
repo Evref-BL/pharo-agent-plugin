@@ -161,8 +161,6 @@ them. Only this leaves it:
 - **The `pharo` server does not start.** The host needs Node 22.15 or later,
   with `node` and `npm` on the `PATH` it runs with. In Claude Code, `/mcp`
   shows the server's state.
-- **An image cannot be created.** Pharo Launcher must be installed and the
-  hosts above reachable; `image_templates` lists what it can create from.
 - **An image takes no calls, or a stop lost changes.** Ask the agent to
   recover it: the `pharo-mcp-recovery` skill keeps the image's files, logs
   and change history before it restarts or replaces it.
