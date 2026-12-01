@@ -83,6 +83,16 @@ test("the README names the PLexus release it pins", () => {
   for (const version of commands) assert.equal(version, plexus);
 });
 
+// The README tells users to install Pharo Launcher, and where it downloads
+// from, only while the PLexus it pins makes images through it.
+test("the README names Pharo Launcher only while the pinned PLexus uses it", () => {
+  const lock = readJson("package-lock.json");
+  const plexus = lock.packages["node_modules/@evref-bl/plexus"];
+  const usesLauncher = "@evref-bl/pharo-launcher-mcp" in (plexus.dependencies ?? {});
+  const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
+  assert.equal(/Pharo Launcher/.test(readme), usesLauncher);
+});
+
 // A host installs the plugin's dependencies from its lock. The release train
 // refreshes it after set-version.mjs; a lock that disagrees would install
 // other versions than the release names.
