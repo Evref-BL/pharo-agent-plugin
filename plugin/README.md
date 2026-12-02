@@ -99,8 +99,7 @@ ranges allow, and runs. PLexus runs the Pharo VMs it downloads; the
 `pharo-ci-repro` skill runs Docker.
 
 PLexus talks to the images it starts over `127.0.0.1` only. Beyond that, the
-plugin and its skills reach these hosts, which `.claude-plugin/plugin.json`
-declares under `network.hosts`:
+plugin and its skills reach these hosts:
 
 | Host | When |
 | --- | --- |
