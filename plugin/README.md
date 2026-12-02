@@ -38,7 +38,8 @@ This adds the `evref-bl` marketplace and installs its latest release of
 next session once auto-update is on for the marketplace, under
 **Marketplaces** in `/plugin`. Otherwise `/plugin` updates it under
 **Installed**, as does `claude plugin update pharo-agent@evref-bl` in a
-shell.
+shell. The Claude desktop app keeps plugin updates off: there, update it with
+that command.
 
 To enable it only where Pharo work happens, install it for the project, in
 each clone:
