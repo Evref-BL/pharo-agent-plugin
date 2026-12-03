@@ -26,13 +26,14 @@ test("the server entry runs the PLexus the release pins, in the project", () => 
   assert.deepEqual(serverCommand(release.plexus), ["npx", "--yes", `@evref-bl/plexus@${release.plexus}`, "mcp", "--project", "."]);
 });
 
-test("Codex gets a pharo table, after what the file already holds", () => {
-  const table = '[mcp_servers.pharo]\ncommand = "npx"\nargs = ["--yes", "@evref-bl/plexus@9.9.9", "mcp", "--project", "."]\n';
+test("Codex gets a pharo table, after what the file already holds, waiting as long as Claude Code", () => {
+  const table =
+    '[mcp_servers.pharo]\ncommand = "npx"\nargs = ["--yes", "@evref-bl/plexus@9.9.9", "mcp", "--project", "."]\nstartup_timeout_sec = 60\ntool_timeout_sec = 1800\n';
   assert.equal(codexConfig("", command), table);
   assert.equal(codexConfig('model = "o3"\n\n[mcp_servers.other]\ncommand = "x"\n', command), `model = "o3"\n\n[mcp_servers.other]\ncommand = "x"\n\n${table}`);
 });
 
-test("Codex's pharo table gets the release's command where it was, its other settings kept", () => {
+test("Codex's pharo table gets the release's command where it was, its other settings and waits kept", () => {
   const before = [
     'model = "o3"',
     "",
@@ -41,7 +42,7 @@ test("Codex's pharo table gets the release's command where it was, its other set
     "args = [",
     '  "mcp",',
     "]",
-    "startup_timeout_sec = 60",
+    "startup_timeout_sec = 120",
     "",
     "[profiles.fast]",
     'model = "o4"',
@@ -59,7 +60,8 @@ test("Codex's pharo table gets the release's command where it was, its other set
       '[mcp_servers."pharo"]',
       'command = "npx"',
       'args = ["--yes", "@evref-bl/plexus@9.9.9", "mcp", "--project", "."]',
-      "startup_timeout_sec = 60",
+      "tool_timeout_sec = 1800",
+      "startup_timeout_sec = 120",
       "",
       "[profiles.fast]",
       'model = "o4"',

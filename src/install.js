@@ -111,16 +111,28 @@ function tableName(header) {
 }
 
 /**
+ * How long Codex waits for the server, where its defaults are 10 s to start it
+ * and 60 s for a call: a first start downloads PLexus, and a call lasts as long
+ * as the tests it runs or the code it loads, which Claude Code waits 30 minutes
+ * for.
+ */
+const codexWaits = { startup_timeout_sec: 60, tool_timeout_sec: 1800 };
+
+/**
  * Codex's configuration with the `[mcp_servers.pharo]` table, and its own
  * subtables, replaced by one running `command`, in place, or appended.
  */
 export function codexConfig(text, command, file = ".codex/config.toml") {
   const lines = text === "" ? [] : text.replace(/\r\n/g, "\n").replace(/\n$/, "").split("\n");
   const block = codexTable(command).split("\n");
+  const runs = codexCommand(command);
 
   // The table's command and args give way to the release's, written under its
-  // header; its other keys and its subtables, such as env, stay.
+  // header; its other keys and its subtables, such as env, stay, and so do the
+  // waits it sets: the others are written after the command.
   const kept = [];
+  const waitsSet = new Set();
+  let waitsAt = -1;
   let table = "";
   let main = false;
   let found = false;
@@ -136,7 +148,8 @@ export function codexConfig(text, command, file = ".codex/config.toml") {
       main = table === "mcp_servers.pharo" && !found;
       kept.push(line);
       if (main) {
-        kept.push(...block.slice(1));
+        kept.push(...runs);
+        waitsAt = kept.length;
         found = true;
       }
       continue;
@@ -144,6 +157,10 @@ export function codexConfig(text, command, file = ".codex/config.toml") {
     if (main && /^\s*["']?(?:command|args)["']?\s*=/.test(line)) {
       inArray = /^\s*["']?args["']?\s*=\s*\[/.test(line) && !/\]\s*(?:#.*)?$/.test(line);
       continue;
+    }
+    const key = main ? line.match(/^\s*["']?([\w-]+)["']?\s*=/)?.[1] : undefined;
+    if (key !== undefined && Object.hasOwn(codexWaits, key)) {
+      waitsSet.add(key);
     }
     // A `pharo` server written as dotted keys or an inline table is not one
     // this edits.
@@ -156,7 +173,9 @@ export function codexConfig(text, command, file = ".codex/config.toml") {
     }
     kept.push(line);
   }
-  if (!found) {
+  if (found) {
+    kept.splice(waitsAt, 0, ...waitLines().filter((line) => !waitsSet.has(line.split(" ")[0])));
+  } else {
     kept.push(...(kept.length > 0 && kept.at(-1).trim() !== "" ? [""] : []), ...block);
   }
   while (kept.length > 0 && kept.at(-1).trim() === "") kept.pop();
@@ -164,8 +183,16 @@ export function codexConfig(text, command, file = ".codex/config.toml") {
 }
 
 function codexTable(command) {
+  return ["[mcp_servers.pharo]", ...codexCommand(command), ...waitLines()].join("\n");
+}
+
+function codexCommand(command) {
   const args = command.slice(1).map((arg) => JSON.stringify(arg));
-  return `[mcp_servers.pharo]\ncommand = ${JSON.stringify(command[0])}\nargs = [${args.join(", ")}]`;
+  return [`command = ${JSON.stringify(command[0])}`, `args = [${args.join(", ")}]`];
+}
+
+function waitLines() {
+  return Object.entries(codexWaits).map(([key, seconds]) => `${key} = ${seconds}`);
 }
 
 /**
