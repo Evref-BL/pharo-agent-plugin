@@ -51,9 +51,11 @@ export function evidence(
     return answer;
   }
 
+  // The images as the PLexus the session ran lists them, which npx has
+  // cached; their logs from this release's, which reads them.
   let images;
   try {
-    images = plexus(release.plexus, cwd, ["image", "list"]);
+    images = plexus(pinned ?? release.plexus, cwd, ["image", "list"]);
   } catch (error) {
     sections.push({ title: "Images", facts: [["PLexus did not list them", error.message]] });
     return answer;
@@ -67,9 +69,14 @@ export function evidence(
   }
   const logsOf = new Map(logs.map((each) => [each.name, each]));
   const logged = (name) => (logsOf.get(name)?.debugLog.length ?? 0) + (logsOf.get(name)?.starts.length ?? 0) > 0;
-  const used = images.filter(
-    (image) => image.running || (image.lastUsed && Date.parse(image.lastUsed) >= (start - before) * 1000) || logged(image.name),
-  );
+  // An image ran while the session did when it was started or saved then,
+  // logged then, or runs now and was started or saved before the session
+  // ended.
+  const [from, to] = [(start - before) * 1000, (end + after) * 1000];
+  const used = images.filter((image) => {
+    const last = image.lastUsed ? Date.parse(image.lastUsed) : NaN;
+    return (last >= from && last <= to) || (image.running && !(last > to)) || logged(image.name);
+  });
   sections.push({
     title: "Images",
     facts: [
@@ -112,7 +119,10 @@ function imageFacts(image) {
 }
 
 const iso = (seconds) => new Date(seconds * 1000).toISOString();
-const minute = (time) => `${new Date(time).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+const minute = (time) => {
+  const date = new Date(time);
+  return Number.isNaN(date.getTime()) ? String(time) : `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+};
 
 function claudeConfigDir() {
   return process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude");
@@ -133,11 +143,22 @@ export function installedPlugin(claudeDir, cwd) {
   const installs = Object.entries(records ?? {})
     .filter(([key]) => key.split("@")[0] === "pharo-agent")
     .flatMap(([, list]) => (Array.isArray(list) ? list.filter((each) => each && typeof each === "object") : []));
-  const inside = (dir) => typeof dir === "string" && dir !== "" && cwd !== undefined && (cwd === dir || cwd.startsWith(dir + path.sep));
+  // A folder holds itself and what is under it, whatever ends its path and,
+  // on Windows, whatever case it is written in.
+  const key = (dir) => {
+    const resolved = path.resolve(dir);
+    return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+  };
+  const inside = (dir) => {
+    if (typeof dir !== "string" || dir === "" || !cwd) {
+      return false;
+    }
+    const relative = path.relative(key(dir), key(cwd));
+    return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+  };
   return (
     installs.find((each) => each.scope !== "user" && inside(each.projectPath)) ??
-    installs.find((each) => each.scope === "user") ??
-    installs[0]
+    installs.find((each) => each.scope === "user")
   );
 }
 
@@ -160,6 +181,22 @@ export function plexusPin(installPath) {
 }
 
 /**
+ * What a command that answered nothing said of why: PLexus says what it
+ * could not do first, then its usage; npm says it on its first error line;
+ * a crash says its error before Node's version, which is its last line.
+ */
+export function whatFailed(stderr, status) {
+  const said = `${stderr ?? ""}`.trim().split(/\r?\n/).filter(Boolean);
+  return (
+    said.find((line) => line.startsWith("plexus: ")) ??
+    said.find((line) => /^npm (error|ERR!) /.test(line)) ??
+    said.find((line) => /^\w*Error\b/.test(line)) ??
+    said.at(-1) ??
+    `exit status ${status}`
+  );
+}
+
+/**
  * What a PLexus command answers for the project in `cwd`, run with the
  * release this one pins through npx, from its cache when it has it.
  */
@@ -169,15 +206,14 @@ export function runPlexus(version, cwd, args) {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(([name]) => !/^npm_config_(package|call)$/i.test(name)),
   );
-  const run = spawnSync("npx", ["--yes", "--prefer-offline", `@evref-bl/plexus@${version}`, ...args, "--project", "."], {
-    cwd,
-    encoding: "utf8",
-    env,
-    timeout: 120_000,
-    windowsHide: true,
-    // npx is a .cmd file on Windows, which Node runs only through a shell.
-    shell: process.platform === "win32",
-  });
+  const command = ["npx", "--yes", "--prefer-offline", `@evref-bl/plexus@${version}`, ...args, "--project", "."];
+  const options = { cwd, encoding: "utf8", env, timeout: 120_000, windowsHide: true };
+  // npx is a .cmd file on Windows, which Node runs only through a shell, and
+  // a shell takes one command line; these arguments hold no space or quote.
+  const run =
+    process.platform === "win32"
+      ? spawnSync(command.join(" "), { ...options, shell: true })
+      : spawnSync(command[0], command.slice(1), options);
   if (run.error) {
     throw new Error(run.error.message);
   }
@@ -185,15 +221,7 @@ export function runPlexus(version, cwd, args) {
   try {
     answer = JSON.parse(run.stdout);
   } catch {
-    // PLexus says what it could not do first, then its usage; npm says it on
-    // its first error line.
-    const said = `${run.stderr ?? ""}`.trim().split(/\r?\n/).filter(Boolean);
-    throw new Error(
-      said.find((line) => line.startsWith("plexus: ")) ??
-        said.find((line) => /^npm (error|ERR!) /.test(line)) ??
-        said.at(-1) ??
-        `exit status ${run.status}`,
-    );
+    throw new Error(whatFailed(run.stderr, run.status));
   }
   if (!Array.isArray(answer)) {
     throw new Error(answer?.error ?? "PLexus answered no list");

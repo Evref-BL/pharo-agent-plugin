@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { evidence, installedPlugin, plexusPin } from "../src/report.js";
+import { evidence, installedPlugin, plexusPin, whatFailed } from "../src/report.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const release = { version: "2.0.0", plexus: "1.9.0" };
@@ -66,6 +66,9 @@ const images = [
   { name: "probe", state: "stopped", running: false, mcp: { source: "script", script: "load.st" }, lastUsed: "2026-11-03T14:10:00.000Z" },
   { name: "old", state: "stopped", running: false, lastUsed: "2026-10-01T09:00:00.000Z" },
   { name: "crashed", state: "stopped", running: false, lastUsed: "2026-10-02T09:00:00.000Z" },
+  // Started, and used, only after the session.
+  { name: "next", state: "running", running: true, lastUsed: "2026-11-04T09:00:00.000Z" },
+  { name: "later", state: "stopped", running: false, lastUsed: "2026-11-03T15:00:00.000Z" },
 ];
 const logs = [
   { name: "dev", debugLog: [], starts: [] },
@@ -98,7 +101,7 @@ test("the evidence says the versions, the images used while the session ran, and
           ["pharo-agent report", "2.0.0"],
         ],
       ],
-      ["Images", [["In the project", "4"], ["Used while it ran", "dev, probe, crashed"]]],
+      ["Images", [["In the project", "6"], ["Used while it ran", "dev, probe, crashed"]]],
       [
         "Image dev",
         [
@@ -115,9 +118,10 @@ test("the evidence says the versions, the images used while the session ran, and
       ["Image crashed: the start at 2026-11-03 14:15 UTC", "stderr:\nsegmentation fault"],
     ],
   );
-  // The PLexus this release pins, for the session's range and a margin.
+  // The images as the session's PLexus lists them; their logs from this
+  // release's, for the session's range and a margin.
   assert.deepEqual(asked, [
-    ["1.9.0", ["image", "list"]],
+    ["1.8.0", ["image", "list"]],
     ["1.9.0", ["image", "logs", "--from", "2026-11-03T13:59:00.000Z", "--to", "2026-11-03T14:35:00.000Z"]],
   ]);
 });
@@ -158,7 +162,32 @@ test("the install is the session's project's, else the user's, and runs the PLex
   assert.equal(installedPlugin(claude, path.join(project, "sub")).version, "1.7.0");
   assert.equal(installedPlugin(claude, path.join(directory, "work", "lab-two")).version, "1.8.0");
   assert.equal(plexusPin(installedPlugin(claude, directory).installPath), "1.8.0");
+  // A project's install named with a trailing separator is still its own.
+  installs.plugins["pharo-agent@evref-bl"][1].projectPath = project + path.sep;
+  fs.writeFileSync(record, JSON.stringify(installs));
+  assert.equal(installedPlugin(claude, project).version, "1.7.0");
+  // Another project's install alone is not this one's.
+  installs.plugins["pharo-agent@evref-bl"].shift();
+  fs.writeFileSync(record, JSON.stringify(installs));
+  assert.equal(installedPlugin(claude, directory), undefined);
   assert.equal(plexusPin("/nowhere"), undefined);
+});
+
+test("a command that answered nothing is said by its error, not Node's version", () => {
+  const crash = "file:///x/cli.js:12\n  throw error;\n  ^\n\nSyntaxError: store.json is not valid JSON\n    at JSON.parse\n\nNode.js v26.0.0\n";
+  assert.equal(whatFailed(crash, 1), "SyntaxError: store.json is not valid JSON");
+  assert.equal(whatFailed("plexus: Unknown image command logs\n\nUsage: plexus image …\n", 2), "plexus: Unknown image command logs");
+  assert.equal(whatFailed("npm error code E404\nnpm error A complete log …\n", 1), "npm error code E404");
+  assert.equal(whatFailed("", 3), "exit status 3");
+});
+
+test("an install record with a date it cannot read is said as it is", (t) => {
+  const directory = temporary(t);
+  const claude = claudeWithPlugin(directory);
+  const record = path.join(claude, "plugins", "installed_plugins.json");
+  fs.writeFileSync(record, fs.readFileSync(record, "utf8").replace("2026-11-01T08:00:00.000Z", "garbage"));
+  const answer = evidence({ cwd: path.join(directory, "gone"), ...session }, { release, claudeDir: claude, plexus: plexusAnswering({}) });
+  assert.deepEqual(answer.sections[0].facts[0], ["pharo-agent plugin", "1.8.0, updated garbage"]);
 });
 
 test("pharo-agent report is the timeline's report command, named after the plugin", () => {
