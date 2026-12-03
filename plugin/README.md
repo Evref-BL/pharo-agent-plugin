@@ -58,40 +58,28 @@ creates belong to it. When that directory is in a git repository, each image
 the agent creates has the repository attached: that is where the agent
 exports the code it writes in the image, as Tonel files.
 
-## Beside your own images
+When an image of yours has that clone registered in Iceberg, give the agent a
+worktree of it and start the agent there, so that each checkout has one
+writer:
 
-The agent works in images it creates, each with one writer, and leaves yours
-alone. You still see and steer its work from Pharo:
+```sh
+git worktree add ../shop-parser -b parser
+```
 
-- **Watch an image.** Ask the agent to start it with its window
-  (`display: interactive`), or set `PLEXUS_DISPLAY=interactive` in the
-  environment the host runs with to open every image's window. Iceberg there
-  shows the agent's changes.
-- **Review from your own image.** Commits the agent makes in the project's
-  repository reach your image's Iceberg as any commit does: pushed, or at
-  once when the agent works in a worktree of your clone.
-- **Give the agent a worktree** when an image of yours has the project's
-  clone registered in Iceberg: your image keeps the clone, the agent works
-  in the worktree, and its branch is in your clone's repository at once.
-  Start the agent there:
-
-  ```sh
-  git worktree add ../shop-parser -b parser
-  ```
-
-- **Bring an agent into an image you made**, in Pharo Launcher for example:
-  load MCP in it and point the host at it, as [MCP's
-  README](https://github.com/Evref-BL/MCP#install-and-start) says. That image
-  stays yours to start and save.
+The agent's branch is then in your clone's repository at once: your image's
+Iceberg shows its commits without a push.
 
 ## What the agent gets
 
 **Images of its own.** The `image_*` tools list the templates files.pharo.org
 publishes, create an image from one, start, stop and delete it, and list the
-images and which run. A project's images are those of its scope, the name of
-the project's directory and a hash of its path, so each directory has its
-own. An image takes one writer, so an agent creates one per subject
-rather than share one. [PLexus's
+images and which run. The agent works only in those, never in yours. To watch
+one, ask the agent to start it with its window (`display: interactive`), or
+set `PLEXUS_DISPLAY=interactive` in the environment the host runs with for
+every image: Iceberg there shows its changes. A project's images are those of
+its scope, the name of the project's directory and a hash of its path, so each
+directory has its own. An image takes one writer, so an agent creates one per
+subject rather than share one. [PLexus's
 documentation](https://github.com/Evref-BL/PLexus/blob/v1.8.0/docs/mcp-server.md)
 says what each tool does.
 
