@@ -45,6 +45,7 @@ npx --yes @evref-bl/pharo-agent@latest report --session latest   # the last one
 It is [coding-agent-timeline](https://github.com/Evref-BL/coding-agent-timeline#report-a-session)'s
 report, with each call's arguments and answer, and what the tools say of the
 machine: the plugin's and PLexus's versions, the project's images the
-session used, and what they logged then. The page holds the session's
+session used, the errors they logged then and the end of what their starts
+printed. The page holds the session's
 prompts and stays on your machine; its **Export view** saves what you tick
 of it as the report to share, the logs left out until you tick them.

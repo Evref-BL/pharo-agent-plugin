@@ -10,9 +10,10 @@ the plugin needs: the skills, into ${skillsDirectory}, and the pharo server
 entry, into .codex/config.toml or opencode.json. Run a later release's to
 update them. Claude Code installs the plugin from its marketplace instead.
 
-report builds the page of one Claude Code session, to share as a report of
-a problem with the Pharo tools, with the versions of the tools, the images
-the session used and what they logged; pharo-agent report --help says more.`;
+report builds the page of one Claude Code session, with the versions of the
+Pharo tools, the images the session used and what they logged. The page
+stays on your machine; its Export view saves what you tick of it as the
+report of a problem to share. pharo-agent report --help says more.`;
 
 /** Exits 0 on success, 1 on a refusal and 2 on a command line it cannot read. */
 async function main(argv) {

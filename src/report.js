@@ -55,6 +55,7 @@ export function evidence(
   // The images as this release's PLexus lists them, the one that reads their
   // logs; else as the one the session ran, which npx has cached.
   let images;
+  let unread;
   try {
     images = plexus(release.plexus, cwd, ["image", "list"]);
   } catch (error) {
@@ -67,13 +68,16 @@ export function evidence(
       sections.push({ title: "Images", facts: [["PLexus did not list them", error.message]] });
       return answer;
     }
+    // This release's would fail again, after as long a wait.
+    unread = error.message;
   }
   let logs = [];
-  let unread;
-  try {
-    logs = plexus(release.plexus, cwd, ["image", "logs", "--from", iso(start - before), "--to", iso(end + after)]);
-  } catch (error) {
-    unread = error.message;
+  if (!unread) {
+    try {
+      logs = plexus(release.plexus, cwd, ["image", "logs", "--from", iso(start - before), "--to", iso(end + after)]);
+    } catch (error) {
+      unread = error.message;
+    }
   }
   // An image was used while the session ran when the session called it, it
   // was started or saved then, it logged or was started then, or it runs now
@@ -99,8 +103,11 @@ export function evidence(
     ],
   });
   for (const image of used) {
-    sections.push({ title: `Image ${image.name}`, facts: imageFacts(image) });
     const own = logsOf.get(image.name);
+    // A log too long to read whole is read from a time on, which may be
+    // after the session began.
+    const cut = own?.debugLogFrom && Date.parse(own.debugLogFrom) > from ? [["PharoDebug.log", `too long: read from ${minute(own.debugLogFrom)} on`]] : [];
+    sections.push({ title: `Image ${image.name}`, facts: [...imageFacts(image), ...cut] });
     if (own?.debugLog.length) {
       const earlier = own.earlierEntries ? `\n\n[${own.earlierEntries} earlier entries left out]` : "";
       sections.push({
@@ -110,7 +117,7 @@ export function evidence(
     }
     for (const startLog of own?.starts ?? []) {
       sections.push({
-        title: `Image ${image.name}: the start at ${minute(startLog.started)}`,
+        title: `Image ${image.name}: the end of what the start at ${minute(startLog.started)} printed`,
         text: [startLog.stdout && `stdout:\n${startLog.stdout}`, startLog.stderr && `stderr:\n${startLog.stderr}`]
           .filter(Boolean)
           .join("\n\n"),
@@ -141,10 +148,14 @@ function claudeConfigDir() {
   return process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude");
 }
 
+const marketplace = "pharo-agent@evref-bl";
+
 /**
  * The plugin as Claude Code installed it: the install of the project the
- * session ran in, else the user's. Claude Code keeps no history of it, so a
- * plugin updated after the session started says the later version.
+ * session ran in, the nearest when projects nest, else the user's; from this
+ * marketplace before another's plugin of the same name. Claude Code keeps no
+ * history of it, so a plugin updated after the session started says the
+ * later version.
  */
 export function installedPlugin(claudeDir, cwd) {
   let records;
@@ -154,7 +165,8 @@ export function installedPlugin(claudeDir, cwd) {
     return undefined;
   }
   const installs = Object.entries(records ?? {})
-    .filter(([key]) => key.split("@")[0] === "pharo-agent")
+    .filter(([name]) => name.split("@")[0] === "pharo-agent")
+    .sort(([a], [b]) => (b === marketplace) - (a === marketplace))
     .flatMap(([, list]) => (Array.isArray(list) ? list.filter((each) => each && typeof each === "object") : []));
   // A folder holds itself and what is under it, whatever ends its path and,
   // on Windows, whatever case it is written in.
@@ -169,13 +181,19 @@ export function installedPlugin(claudeDir, cwd) {
     const relative = path.relative(key(dir), key(cwd));
     return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
   };
-  return (
-    installs.find((each) => each.scope !== "user" && inside(each.projectPath)) ??
-    installs.find((each) => each.scope === "user")
-  );
+  const projects = installs
+    .filter((each) => each.scope !== "user" && inside(each.projectPath))
+    .sort((a, b) => key(b.projectPath).length - key(a.projectPath).length);
+  return projects[0] ?? installs.find((each) => each.scope === "user");
 }
 
-/** The PLexus an install runs: the one its server declaration names. */
+/** A version, which a command line takes as it is. */
+const version = /^[0-9A-Za-z.+-]+$/;
+
+/**
+ * The PLexus an install runs: the one its server declaration names, or, in
+ * a release that ran the PLexus it carried, that one.
+ */
 export function plexusPin(installPath) {
   try {
     const servers = JSON.parse(fs.readFileSync(path.join(installPath, ".mcp.json"), "utf8")).mcpServers;
@@ -183,14 +201,19 @@ export function plexusPin(installPath) {
       for (const arg of server.args ?? []) {
         const pin = /^@evref-bl\/plexus@(.+)$/.exec(arg)?.[1];
         if (pin) {
-          return pin;
+          return version.test(pin) ? pin : undefined;
         }
       }
     }
   } catch {
     // No declaration to read.
   }
-  return undefined;
+  try {
+    const carried = JSON.parse(fs.readFileSync(path.join(installPath, "node_modules", "@evref-bl", "plexus", "package.json"), "utf8")).version;
+    return version.test(carried) ? carried : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -221,15 +244,17 @@ const projectVariable = "PHARO_AGENT_REPORT_PROJECT";
  */
 export function runPlexus(version, project, args) {
   // An npx that ran this passes its own package down, which would replace
-  // the one asked for here. The folder goes in a variable, and the command
-  // runs in the home folder: the session's may be gone, or a share that a
-  // Windows shell cannot start in, and its path may hold any character.
+  // the one asked for here, and a scope set for PLexus would replace the
+  // session's folder. The folder goes in a variable, and the command runs in
+  // the home folder: the session's may be gone, or a share that a Windows
+  // shell cannot start in, and its path may hold any character.
   const env = Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !/^npm_config_(package|call)$/i.test(name)),
+    Object.entries(process.env).filter(([name]) => !/^(npm_config_(package|call)|PLEXUS_SCOPE)$/i.test(name)),
   );
   env[projectVariable] = project;
   const command = ["npx", "--yes", "--prefer-offline", `@evref-bl/plexus@${version}`, ...args, "--project-env", projectVariable];
-  const options = { cwd: os.homedir(), encoding: "utf8", env, timeout: 120_000, windowsHide: true };
+  // The logs of a project's every image run past the default megabyte.
+  const options = { cwd: os.homedir(), encoding: "utf8", env, timeout: 120_000, maxBuffer: 64 * 1024 * 1024, windowsHide: true };
   // npx is a .cmd file on Windows, which Node runs only through a shell, and
   // a shell takes one command line; these arguments hold no space or quote.
   const run =
