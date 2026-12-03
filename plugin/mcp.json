@@ -1,0 +1,14 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "pharo": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "--yes",
+        "@evref-bl/plexus@1.8.0",
+        "mcp"
+      ]
+    }
+  }
+}
