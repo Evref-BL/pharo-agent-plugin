@@ -5,6 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { copiedHosts, pinnedHosts } from "../scripts/copy-hosts.mjs";
+import { hosts as mcpHosts } from "../src/hosts.js";
 import { codexConfig, hosts, install, jsonConfig, openCodeConfig, Refusal, serverCommand, thisRelease } from "../src/install.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -19,6 +21,10 @@ function temporaryProject(t) {
 function read(directory, file) {
   return fs.readFileSync(path.join(directory, file), "utf8");
 }
+
+test("the hosts are the pinned pharo-mcp's, as npm run hosts copies them", () => {
+  assert.equal(read(root, path.relative(root, copiedHosts)), fs.readFileSync(pinnedHosts, "utf8"), "run npm run hosts and commit what it writes");
+});
 
 test("the server entry runs the PLexus the release pins, in the project", () => {
   const release = thisRelease();
@@ -245,7 +251,7 @@ test("a host's JSON file keeps its other servers and keys, and the pharo entry w
     null,
     4,
   );
-  const after = jsonConfig(before, command, ".mcp.json", "mcpServers", (run) => ({ command: run[0], args: run.slice(1) }));
+  const after = jsonConfig(before, mcpHosts.gemini.local(command), ".mcp.json", mcpHosts.agents.servers);
   assert.deepEqual(JSON.parse(after), {
     theme: "dark",
     mcpServers: {

@@ -1,59 +1,47 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { hosts as mcpHosts, serversPlace, valueAt } from "./hosts.js";
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-/** Where most hosts read a project's skills. */
+/** Where most hosts read a project's skills, and where an install writes them when the host reads them there. */
 export const skillsDirectory = ".agents/skills";
 
 /**
- * A host whose project file lists its servers as a JSON object under `key`,
- * each entry built from the command by `entry`. `project` says the host
- * starts the server in the project.
+ * What an install writes for a host, from what MCP's hosts module says of
+ * it: the skills, in `.agents/skills` if it reads them there, and its entry
+ * for a server it starts, in its server file. A host that starts the server
+ * in the project passes it as `.`; another gives it as MCP roots, or is asked
+ * for it by the server at the first call.
  */
-function jsonHost(name, configs, key, entry, { skills = skillsDirectory, project = false } = {}) {
-  return { name, skills, configs, project, edit: (text, command, file) => jsonConfig(text, command, file, key, entry) };
+function target(facts) {
+  const { servers } = facts;
+  const edit = servers.format === "toml"
+    ? (text, command, file) => codexConfig(text, command, file)
+    : (text, command, file) => jsonConfig(text, facts.local(command), file, servers);
+  return {
+    name: facts.name,
+    skills: facts.skills.includes(skillsDirectory) ? skillsDirectory : facts.skills[0],
+    configs: servers.files,
+    project: facts.startsInProject === true,
+    edit,
+    ...(facts.notice ? { notice: facts.notice } : {}),
+  };
 }
 
-/** The entry most hosts take: the command and its arguments. */
-const commandAndArgs = (command) => ({ command: command[0], args: command.slice(1) });
-
-/** The same, saying it is a local command, for the hosts whose documentation writes so. */
-const stdio = (command) => ({ type: "stdio", ...commandAndArgs(command) });
-
 /**
- * Hosts that read the skills and a server entry from the project, not from a
- * plugin, each where its documentation, or its source, says. A host that
- * starts the server in the project passes it as `.`; another gives it as MCP
- * roots, or is asked for it by the server at the first call.
+ * The hosts an install takes by name: every host but Claude Code, which takes
+ * the plugin.
  */
-export const hosts = {
-  codex: { name: "Codex", skills: skillsDirectory, configs: [".codex/config.toml"], edit: codexConfig, project: true },
-  opencode: {
-    name: "OpenCode",
-    skills: skillsDirectory,
-    configs: ["opencode.json", "opencode.jsonc"],
-    edit: openCodeConfig,
-    project: true,
-  },
-  copilot: jsonHost("Copilot", [".mcp.json"], "mcpServers", stdio, { skills: ".github/skills" }),
-  cursor: jsonHost("Cursor", [".cursor/mcp.json"], "mcpServers", stdio),
-  devin: jsonHost("Devin", [".devin/mcp_config.json"], "mcpServers", commandAndArgs),
-  factory: jsonHost("Factory Droid", [".factory/mcp.json"], "mcpServers", stdio),
-  gemini: jsonHost("Gemini CLI", [".gemini/settings.json"], "mcpServers", commandAndArgs),
-  junie: jsonHost("Junie", [".junie/mcp/mcp.json"], "mcpServers", commandAndArgs, { project: true }),
-  kiro: jsonHost("Kiro", [".kiro/settings/mcp.json"], "mcpServers", commandAndArgs, { skills: ".kiro/skills" }),
-  qwen: jsonHost("Qwen Code", [".qwen/settings.json"], "mcpServers", commandAndArgs),
-  amp: {
-    ...jsonHost("Amp", [".amp/settings.json"], "amp.mcpServers", commandAndArgs),
-    notice: "Amp starts a project's server once approved: run `amp mcp approve pharo`.",
-  },
-  zed: jsonHost("Zed", [".zed/settings.json"], "context_servers", commandAndArgs, { project: true }),
-};
+export const hosts = Object.fromEntries(
+  Object.entries(mcpHosts)
+    .filter(([name]) => name !== "agents" && name !== "claude")
+    .map(([name, facts]) => [name, target(facts)]),
+);
 
 /** What an install naming no host writes: the conventions most hosts read. */
-export const anyHost = jsonHost("any host", [".mcp.json"], "mcpServers", stdio);
+export const anyHost = target(mcpHosts.agents);
 
 /** The record of what an install wrote among the skills, read by the next one. */
 export const recordFile = ".pharo-agent.json";
@@ -167,28 +155,24 @@ function tableName(header) {
 }
 
 /**
- * How long Codex waits for the server, where its defaults are 10 s to start it
- * and 60 s for a call: a first start downloads PLexus, and a call lasts as long
- * as the tests it runs or the code it loads, which Claude Code waits 30 minutes
- * for.
- */
-const codexWaits = { startup_timeout_sec: 60, tool_timeout_sec: 1800 };
-
-/**
  * Codex's configuration with the `[mcp_servers.pharo]` table, and its own
- * subtables, replaced by one running `command`, in place, or appended.
+ * subtables, replaced by one running `command`, in place, or appended. Its
+ * entry's keys that say how to reach the server replace the table's; its
+ * others, such as how long Codex waits, are written where the table sets none.
  */
 export function codexConfig(text, command, file = ".codex/config.toml") {
+  const entry = mcpHosts.codex.local(command);
   const lines = text === "" ? [] : text.replace(/\r\n/g, "\n").replace(/\n$/, "").split("\n");
-  const block = codexTable(command).split("\n");
-  const runs = codexCommand(command);
+  const block = codexTable(entry).split("\n");
+  const runs = tomlLines(entry, (key) => transportKeys.includes(key));
+  const defaults = tomlLines(entry, (key) => !transportKeys.includes(key));
 
-  // The table's command and args give way to the release's, written under its
+  // The table's transport gives way to the release's, written under its
   // header; its other keys and its subtables, such as env, stay, and so do the
-  // waits it sets: the others are written after the command.
+  // defaults it sets: the others are written after the transport.
   const kept = [];
-  const waitsSet = new Set();
-  let waitsAt = -1;
+  const defaultsSet = new Set();
+  let defaultsAt = -1;
   let table = "";
   let main = false;
   let found = false;
@@ -205,18 +189,18 @@ export function codexConfig(text, command, file = ".codex/config.toml") {
       kept.push(line);
       if (main) {
         kept.push(...runs);
-        waitsAt = kept.length;
+        defaultsAt = kept.length;
         found = true;
       }
       continue;
     }
-    if (main && /^\s*["']?(?:command|args)["']?\s*=/.test(line)) {
-      inArray = /^\s*["']?args["']?\s*=\s*\[/.test(line) && !/\]\s*(?:#.*)?$/.test(line);
+    const key = main ? line.match(/^\s*["']?([\w-]+)["']?\s*=/)?.[1] : undefined;
+    if (key !== undefined && transportKeys.includes(key)) {
+      inArray = /=\s*\[/.test(line) && !/\]\s*(?:#.*)?$/.test(line);
       continue;
     }
-    const key = main ? line.match(/^\s*["']?([\w-]+)["']?\s*=/)?.[1] : undefined;
-    if (key !== undefined && Object.hasOwn(codexWaits, key)) {
-      waitsSet.add(key);
+    if (key !== undefined && Object.hasOwn(entry, key)) {
+      defaultsSet.add(key);
     }
     // A `pharo` server written as dotted keys or an inline table is not one
     // this edits.
@@ -224,13 +208,13 @@ export function codexConfig(text, command, file = ".codex/config.toml") {
     const inTable = table === "mcp_servers" && /^\s*["']?pharo["']?\s*[.=]/.test(line);
     if (dotted || inTable) {
       throw new Refusal(
-        `${file} defines the pharo server in a form this does not edit. Replace it with this table, then install again:\n\n${codexTable(command)}`,
+        `${file} defines the pharo server in a form this does not edit. Replace it with this table, then install again:\n\n${codexTable(entry)}`,
       );
     }
     kept.push(line);
   }
   if (found) {
-    kept.splice(waitsAt, 0, ...waitLines().filter((line) => !waitsSet.has(line.split(" ")[0])));
+    kept.splice(defaultsAt, 0, ...defaults.filter((line) => !defaultsSet.has(line.split(" ")[0])));
   } else {
     kept.push(...(kept.length > 0 && kept.at(-1).trim() !== "" ? [""] : []), ...block);
   }
@@ -238,86 +222,74 @@ export function codexConfig(text, command, file = ".codex/config.toml") {
   return `${kept.join("\n")}\n`;
 }
 
-function codexTable(command) {
-  return ["[mcp_servers.pharo]", ...codexCommand(command), ...waitLines()].join("\n");
+function codexTable(entry) {
+  return ["[mcp_servers.pharo]", ...tomlLines(entry, () => true)].join("\n");
 }
 
-function codexCommand(command) {
-  const args = command.slice(1).map((arg) => JSON.stringify(arg));
-  return [`command = ${JSON.stringify(command[0])}`, `args = [${args.join(", ")}]`];
+/** The entry's keys that `chosen` takes, one TOML line each. */
+function tomlLines(entry, chosen) {
+  const value = (item) => (Array.isArray(item) ? `[${item.map((part) => JSON.stringify(part)).join(", ")}]` : JSON.stringify(item));
+  return Object.entries(entry)
+    .filter(([key]) => chosen(key))
+    .map(([key, item]) => `${key} = ${value(item)}`);
 }
 
-function waitLines() {
-  return Object.entries(codexWaits).map(([key, seconds]) => `${key} = ${seconds}`);
-}
-
-/**
- * OpenCode's configuration with its `pharo` server running `command`, under
- * `mcp.servers`, or directly under `mcp` where the file already lists its
- * servers that older way. Every other key is kept, the entry's own included.
- */
+/** OpenCode's configuration with its `pharo` server running `command`; see `jsonConfig`. */
 export function openCodeConfig(text, command, file = "opencode.json") {
-  const byHand = (why) =>
-    new Refusal(
-      `${file} ${why}. Add the pharo server to its "mcp" "servers" yourself:\n\n"pharo": ${JSON.stringify(openCodeEntry(undefined, command))}`,
-    );
-  let config;
-  try {
-    config = text.trim() === "" ? { $schema: "https://opencode.ai/config.json" } : JSON.parse(text);
-  } catch {
-    throw byHand("is not plain JSON, which this edits");
-  }
-  if (!isObject(config) || (config.mcp !== undefined && !isObject(config.mcp))) {
-    throw byHand("does not hold a configuration this edits");
-  }
-
-  const mcp = config.mcp ?? {};
-  const older = mcp.servers === undefined && Object.keys(mcp).some((key) => key !== "pharo");
-  if (older) {
-    mcp.pharo = { ...openCodeEntry(mcp.pharo, command), enabled: true };
-  } else {
-    if (mcp.servers !== undefined && !isObject(mcp.servers)) {
-      throw byHand("has an mcp.servers this does not edit");
-    }
-    const entry = openCodeEntry(mcp.servers?.pharo ?? mcp.pharo, command);
-    delete mcp.pharo;
-    mcp.servers = { ...mcp.servers, pharo: entry };
-  }
-  config.mcp = mcp;
-  return `${JSON.stringify(config, null, indentation(text))}\n`;
-}
-
-/** The pharo entry running `command`, with what an earlier one set besides. */
-function openCodeEntry(earlier, command) {
-  const { type, command: _command, enabled, ...rest } = isObject(earlier) ? earlier : {};
-  return { type: "local", command, ...rest };
+  return jsonConfig(text, mcpHosts.opencode.local(command), file, mcpHosts.opencode.servers);
 }
 
 /** The keys that say how an entry reaches its server, which the release's entry replaces. */
 const transportKeys = ["type", "command", "args", "url", "httpUrl", "serverUrl", "uri", "transport"];
 
+/** `config` with `value` at the path of `keys`, every other key kept in its place. */
+function withValueAt(config, [key, ...rest], value) {
+  const inner = rest.length === 0 ? value : withValueAt(isObject(config[key]) ? config[key] : {}, rest, value);
+  return { ...config, [key]: inner };
+}
+
 /**
- * A host's JSON configuration with its `pharo` server, under `key`, running
- * `command` as `entry` builds it. Every other key is kept, the entry's own
- * included, such as its env.
+ * A host's JSON configuration with its `pharo` server as `entry`, where
+ * `servers` says the file keeps them. Every other key is kept, the entry's
+ * own included, such as its env. An entry at the older place a host still
+ * reads moves to the current one, unless the file lists its servers there.
  */
-export function jsonConfig(text, command, file, key, entry) {
-  const byHand = (why) =>
+export function jsonConfig(text, entry, file, servers) {
+  const byHand = (why, place = { path: servers.path, keys: {} }) =>
     new Refusal(
-      `${file} ${why}. Add the pharo server to its "${key}" yourself:\n\n"pharo": ${JSON.stringify(entry(command))}`,
+      `${file} ${why}. Add the pharo server to its ${place.path.map((key) => `"${key}"`).join(" ")} yourself:\n\n"pharo": ${JSON.stringify({ ...entry, ...place.keys })}`,
     );
   let config;
   try {
-    config = text.trim() === "" ? {} : JSON.parse(text);
+    config = text.trim() === "" ? { ...servers.base } : JSON.parse(text);
   } catch {
     throw byHand("is not plain JSON, which this edits");
   }
-  if (!isObject(config) || (config[key] !== undefined && !isObject(config[key]))) {
+  if (!isObject(config)) {
     throw byHand("does not hold a configuration this edits");
   }
-  const earlier = isObject(config[key]?.pharo) ? config[key].pharo : {};
-  const kept = Object.fromEntries(Object.entries(earlier).filter(([name]) => !transportKeys.includes(name)));
-  config[key] = { ...config[key], pharo: { ...entry(command), ...kept } };
+  const place = serversPlace(servers, config, "pharo");
+  const blocked = place.path.some((_, index) => {
+    const value = valueAt(config, place.path.slice(0, index + 1));
+    return value !== undefined && !isObject(value);
+  });
+  if (blocked) {
+    throw byHand("does not hold a configuration this edits", place);
+  }
+
+  let earlier = valueAt(config, place.path)?.pharo;
+  let dropped = [];
+  const older = servers.older && place.path !== servers.older.path ? valueAt(config, servers.older.path) : undefined;
+  if (isObject(older) && "pharo" in older) {
+    earlier ??= older.pharo;
+    dropped = Object.keys(servers.older.keys);
+    delete older.pharo;
+  }
+  const kept = Object.fromEntries(
+    Object.entries(isObject(earlier) ? earlier : {}).filter(([name]) => !transportKeys.includes(name) && !dropped.includes(name)),
+  );
+  const listed = valueAt(config, place.path) ?? {};
+  config = withValueAt(config, place.path, { ...listed, pharo: { ...entry, ...kept, ...place.keys } });
   return `${JSON.stringify(config, null, indentation(text))}\n`;
 }
 

@@ -24,6 +24,7 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "skills": "node scripts/build-skills.mjs",
+    "hosts": "node scripts/copy-hosts.mjs",
     "package:check": "npm pack --dry-run",
     "pin-plexus": "node scripts/pin-plexus.mjs"
   },
