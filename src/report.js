@@ -21,11 +21,12 @@ export function runReport(argv) {
 
 /**
  * What the Pharo tools say of the machine for a session that ran in `cwd`
- * from `start` to `end`, in seconds since the epoch: the versions, the
- * project's images the session used, and what they logged then.
+ * from `start` to `end`, in seconds since the epoch, calling the images in
+ * `resources.pharo.images`: the versions, the project's images the session
+ * used, and what they logged then.
  */
 export function evidence(
-  { cwd, start, end },
+  { cwd, start, end, resources },
   { release = thisRelease(), claudeDir = claudeConfigDir(), plexus = runPlexus } = {},
 ) {
   const installed = installedPlugin(claudeDir, cwd);
@@ -46,19 +47,26 @@ export function evidence(
     },
   ];
   const answer = { source: "pharo-agent", sections };
-  if (!cwd || !fs.existsSync(cwd)) {
-    sections.push({ title: "Images", facts: [["Not read", "the session's folder is gone"]] });
+  if (!cwd) {
+    sections.push({ title: "Images", facts: [["Not read", "the session names no folder"]] });
     return answer;
   }
 
-  // The images as the PLexus the session ran lists them, which npx has
-  // cached; their logs from this release's, which reads them.
+  // The images as this release's PLexus lists them, the one that reads their
+  // logs; else as the one the session ran, which npx has cached.
   let images;
   try {
-    images = plexus(pinned ?? release.plexus, cwd, ["image", "list"]);
+    images = plexus(release.plexus, cwd, ["image", "list"]);
   } catch (error) {
-    sections.push({ title: "Images", facts: [["PLexus did not list them", error.message]] });
-    return answer;
+    try {
+      images = pinned && pinned !== release.plexus ? plexus(pinned, cwd, ["image", "list"]) : undefined;
+    } catch {
+      // The first failure says why.
+    }
+    if (!images) {
+      sections.push({ title: "Images", facts: [["PLexus did not list them", error.message]] });
+      return answer;
+    }
   }
   let logs = [];
   let unread;
@@ -67,15 +75,20 @@ export function evidence(
   } catch (error) {
     unread = error.message;
   }
-  const logsOf = new Map(logs.map((each) => [each.name, each]));
-  const logged = (name) => (logsOf.get(name)?.debugLog.length ?? 0) + (logsOf.get(name)?.starts.length ?? 0) > 0;
-  // An image ran while the session did when it was started or saved then,
-  // logged then, or runs now and was started or saved before the session
-  // ended.
+  // An image was used while the session ran when the session called it, it
+  // was started or saved then, it logged or was started then, or it runs now
+  // and was started or saved before the session ended.
   const [from, to] = [(start - before) * 1000, (end + after) * 1000];
+  const within = (time) => {
+    const at = time ? Date.parse(time) : NaN;
+    return at >= from && at <= to;
+  };
+  const called = new Set(resources?.pharo?.images ?? []);
+  const logsOf = new Map(logs.map((each) => [each.name, each]));
+  const logged = (name) => logsOf.get(name)?.debugLog.length > 0 || (logsOf.get(name)?.starts ?? []).some((each) => within(each.started));
   const used = images.filter((image) => {
     const last = image.lastUsed ? Date.parse(image.lastUsed) : NaN;
-    return (last >= from && last <= to) || (image.running && !(last > to)) || logged(image.name);
+    return called.has(image.name) || within(image.lastUsed) || (image.running && !(last > to)) || logged(image.name);
   });
   sections.push({
     title: "Images",
@@ -182,32 +195,41 @@ export function plexusPin(installPath) {
 
 /**
  * What a command that answered nothing said of why: PLexus says what it
- * could not do first, then its usage; npm says it on its first error line;
- * a crash says its error before Node's version, which is its last line.
+ * could not do first, then its usage; npm says it on the first error line
+ * past its code, number, call and path; a crash says its error before Node's
+ * version, which is its last line.
  */
 export function whatFailed(stderr, status) {
   const said = `${stderr ?? ""}`.trim().split(/\r?\n/).filter(Boolean);
+  const npm = said.filter((line) => /^npm (error|ERR!) /.test(line));
   return (
     said.find((line) => line.startsWith("plexus: ")) ??
-    said.find((line) => /^npm (error|ERR!) /.test(line)) ??
+    npm.find((line) => !/^npm (error|ERR!) +(code|errno|syscall|path|A complete log|\d+$)\b/.test(line)) ??
+    npm[0] ??
     said.find((line) => /^\w*Error\b/.test(line)) ??
     said.at(-1) ??
     `exit status ${status}`
   );
 }
 
+/** The variable that gives PLexus the session's folder. */
+const projectVariable = "PHARO_AGENT_REPORT_PROJECT";
+
 /**
- * What a PLexus command answers for the project in `cwd`, run with the
- * release this one pins through npx, from its cache when it has it.
+ * What a PLexus command answers for the project in `project`, run with the
+ * given release through npx, from its cache when it has it.
  */
-export function runPlexus(version, cwd, args) {
+export function runPlexus(version, project, args) {
   // An npx that ran this passes its own package down, which would replace
-  // the one asked for here.
+  // the one asked for here. The folder goes in a variable, and the command
+  // runs in the home folder: the session's may be gone, or a share that a
+  // Windows shell cannot start in, and its path may hold any character.
   const env = Object.fromEntries(
     Object.entries(process.env).filter(([name]) => !/^npm_config_(package|call)$/i.test(name)),
   );
-  const command = ["npx", "--yes", "--prefer-offline", `@evref-bl/plexus@${version}`, ...args, "--project", "."];
-  const options = { cwd, encoding: "utf8", env, timeout: 120_000, windowsHide: true };
+  env[projectVariable] = project;
+  const command = ["npx", "--yes", "--prefer-offline", `@evref-bl/plexus@${version}`, ...args, "--project-env", projectVariable];
+  const options = { cwd: os.homedir(), encoding: "utf8", env, timeout: 120_000, windowsHide: true };
   // npx is a .cmd file on Windows, which Node runs only through a shell, and
   // a shell takes one command line; these arguments hold no space or quote.
   const run =

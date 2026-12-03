@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { evidence, installedPlugin, plexusPin, whatFailed } from "../src/report.js";
+import { evidence, installedPlugin, plexusPin, runPlexus, whatFailed } from "../src/report.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const release = { version: "2.0.0", plexus: "1.9.0" };
@@ -43,9 +43,9 @@ function claudeWithPlugin(directory) {
 
 /** A PLexus that answers from `answers`, by command, and records what it was asked. */
 function plexusAnswering(answers, asked = []) {
-  return (version, cwd, args) => {
+  return (version, project, args) => {
     asked.push([version, args]);
-    const answer = answers[args[1]];
+    const answer = typeof answers[args[1]] === "function" ? answers[args[1]](version, project) : answers[args[1]];
     if (answer instanceof Error) {
       throw answer;
     }
@@ -69,11 +69,14 @@ const images = [
   // Started, and used, only after the session.
   { name: "next", state: "running", running: true, lastUsed: "2026-11-04T09:00:00.000Z" },
   { name: "later", state: "stopped", running: false, lastUsed: "2026-11-03T15:00:00.000Z" },
+  // Started before the session, called in it, stopped without saving.
+  { name: "called", state: "stopped", running: false, lastUsed: "2026-10-05T09:00:00.000Z" },
 ];
 const logs = [
   { name: "dev", debugLog: [], starts: [] },
   { name: "probe", debugLog: [], starts: [] },
-  { name: "old", debugLog: [], starts: [] },
+  // Started the day before, still printing while the session ran.
+  { name: "old", debugLog: [], starts: [{ started: "2026-11-02T08:00:00.000Z", stdout: "still printing" }] },
   {
     name: "crashed",
     debugLog: [{ time: "2026-11-03T14:20:00.000Z", text: "Error: boom\n3 November 2026 3:20:00 pm" }],
@@ -86,7 +89,7 @@ test("the evidence says the versions, the images used while the session ran, and
   const directory = temporary(t);
   const asked = [];
   const answer = evidence(
-    { cwd: directory, ...session },
+    { cwd: directory, ...session, resources: { pharo: { images: ["called", "gone"] } } },
     { release, claudeDir: claudeWithPlugin(directory), plexus: plexusAnswering({ list: images, logs }, asked) },
   );
   assert.equal(answer.source, "pharo-agent");
@@ -101,7 +104,7 @@ test("the evidence says the versions, the images used while the session ran, and
           ["pharo-agent report", "2.0.0"],
         ],
       ],
-      ["Images", [["In the project", "6"], ["Used while it ran", "dev, probe, crashed"]]],
+      ["Images", [["In the project", "7"], ["Used while it ran", "dev, probe, crashed, called"]]],
       [
         "Image dev",
         [
@@ -116,12 +119,13 @@ test("the evidence says the versions, the images used while the session ran, and
       ["Image crashed", [["State", "stopped"], ["Last used", "2026-10-02 09:00 UTC"]]],
       ["Image crashed: PharoDebug.log", "Error: boom\n3 November 2026 3:20:00 pm\n\n[2 earlier entries left out]"],
       ["Image crashed: the start at 2026-11-03 14:15 UTC", "stderr:\nsegmentation fault"],
+      ["Image called", [["State", "stopped"], ["Last used", "2026-10-05 09:00 UTC"]]],
     ],
   );
-  // The images as the session's PLexus lists them; their logs from this
-  // release's, for the session's range and a margin.
+  // The images and their logs from this release's PLexus, the logs for the
+  // session's range and a margin.
   assert.deepEqual(asked, [
-    ["1.8.0", ["image", "list"]],
+    ["1.9.0", ["image", "list"]],
     ["1.9.0", ["image", "logs", "--from", "2026-11-03T13:59:00.000Z", "--to", "2026-11-03T14:35:00.000Z"]],
   ]);
 });
@@ -132,15 +136,37 @@ test("the evidence says what it could not read, and is still given", (t) => {
   const claudeDir = path.join(directory, "no-claude");
 
   assert.deepEqual(
-    facts(evidence({ cwd: path.join(directory, "gone"), ...session }, { release, claudeDir, plexus: plexusAnswering({}) })),
+    facts(evidence({ cwd: "", ...session }, { release, claudeDir, plexus: plexusAnswering({}) })),
     {
       Versions: { "pharo-agent plugin": "not installed in Claude Code", PLexus: "unknown", "pharo-agent report": "2.0.0" },
-      Images: { "Not read": "the session's folder is gone" },
+      Images: { "Not read": "the session names no folder" },
     },
   );
+  // A folder deleted since still names the project's images.
+  const gone = path.join(directory, "gone");
+  const projects = [];
+  const listing = plexusAnswering({ list: (version, project) => (projects.push(project), []), logs: [] });
+  assert.deepEqual(facts(evidence({ cwd: gone, ...session }, { release, claudeDir, plexus: listing })).Images, {
+    "In the project": "0",
+    "Used while it ran": "none",
+  });
+  assert.deepEqual(projects, [gone]);
   const noList = plexusAnswering({ list: new Error("npm error 404 Not Found") });
   assert.deepEqual(facts(evidence({ cwd: directory, ...session }, { release, claudeDir, plexus: noList })).Images, {
     "PLexus did not list them": "npm error 404 Not Found",
+  });
+  // A release npm cannot fetch lists them with the session's PLexus, cached.
+  const offline = (version) => {
+    if (version === release.plexus) {
+      throw new Error("npm error network request failed");
+    }
+    return images.slice(0, 1);
+  };
+  const withPlugin = { release, claudeDir: claudeWithPlugin(directory) };
+  assert.deepEqual(facts(evidence({ cwd: directory, ...session }, { ...withPlugin, plexus: plexusAnswering({ list: offline, logs: offline }) })).Images, {
+    "In the project": "1",
+    "Used while it ran": "dev",
+    "Logs not read": "npm error network request failed",
   });
   const noLogs = plexusAnswering({ list: images.slice(0, 1), logs: new Error("plexus: Unknown image command logs") });
   assert.deepEqual(facts(evidence({ cwd: directory, ...session }, { release, claudeDir, plexus: noLogs })).Images, {
@@ -177,8 +203,51 @@ test("a command that answered nothing is said by its error, not Node's version",
   const crash = "file:///x/cli.js:12\n  throw error;\n  ^\n\nSyntaxError: store.json is not valid JSON\n    at JSON.parse\n\nNode.js v26.0.0\n";
   assert.equal(whatFailed(crash, 1), "SyntaxError: store.json is not valid JSON");
   assert.equal(whatFailed("plexus: Unknown image command logs\n\nUsage: plexus image …\n", 2), "plexus: Unknown image command logs");
+  const notFound = [
+    "npm error code E404",
+    "npm error 404 Not Found - GET https://registry.npmjs.org/@evref-bl%2fplexus - Not found",
+    "npm error 404",
+    "npm error A complete log of this run can be found in: /x/debug-0.log",
+  ];
+  assert.equal(whatFailed(notFound.join("\n"), 1), notFound[1]);
   assert.equal(whatFailed("npm error code E404\nnpm error A complete log …\n", 1), "npm error code E404");
   assert.equal(whatFailed("", 3), "exit status 3");
+});
+
+test("PLexus runs through npx in the home folder, for the project its variable names", (t) => {
+  const directory = temporary(t);
+  // An npx that answers what it was given.
+  const bin = path.join(directory, "bin");
+  fs.mkdirSync(bin);
+  fs.writeFileSync(
+    path.join(bin, "npx.js"),
+    "console.log(JSON.stringify([{ args: process.argv.slice(2), project: process.env.PHARO_AGENT_REPORT_PROJECT, cwd: process.cwd(), npmPackage: process.env.npm_config_package }]));\n",
+  );
+  if (process.platform === "win32") {
+    fs.writeFileSync(path.join(bin, "npx.cmd"), `@"${process.execPath}" "%~dp0npx.js" %*\r\n`);
+  } else {
+    fs.writeFileSync(path.join(bin, "npx"), `#!/bin/sh\nexec "${process.execPath}" "$(dirname "$0")/npx.js" "$@"\n`, { mode: 0o755 });
+  }
+  const pathName = Object.keys(process.env).find((name) => name.toUpperCase() === "PATH") ?? "PATH";
+  const saved = { path: process.env[pathName], npmPackage: process.env.npm_config_package };
+  process.env[pathName] = bin + path.delimiter + saved.path;
+  process.env.npm_config_package = "@evref-bl/pharo-agent";
+  t.after(() => {
+    process.env[pathName] = saved.path;
+    if (saved.npmPackage === undefined) {
+      delete process.env.npm_config_package;
+    } else {
+      process.env.npm_config_package = saved.npmPackage;
+    }
+  });
+
+  const project = path.join(directory, "gone", "a project's folder");
+  const [answer] = runPlexus("1.9.0", project, ["image", "list"]);
+  assert.deepEqual(answer, {
+    args: ["--yes", "--prefer-offline", "@evref-bl/plexus@1.9.0", "image", "list", "--project-env", "PHARO_AGENT_REPORT_PROJECT"],
+    project,
+    cwd: fs.realpathSync(os.homedir()),
+  });
 });
 
 test("an install record with a date it cannot read is said as it is", (t) => {
@@ -186,7 +255,7 @@ test("an install record with a date it cannot read is said as it is", (t) => {
   const claude = claudeWithPlugin(directory);
   const record = path.join(claude, "plugins", "installed_plugins.json");
   fs.writeFileSync(record, fs.readFileSync(record, "utf8").replace("2026-11-01T08:00:00.000Z", "garbage"));
-  const answer = evidence({ cwd: path.join(directory, "gone"), ...session }, { release, claudeDir: claude, plexus: plexusAnswering({}) });
+  const answer = evidence({ cwd: "", ...session }, { release, claudeDir: claude, plexus: plexusAnswering({}) });
   assert.deepEqual(answer.sections[0].facts[0], ["pharo-agent plugin", "1.8.0, updated garbage"]);
 });
 
