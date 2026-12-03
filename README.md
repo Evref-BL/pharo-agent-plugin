@@ -10,7 +10,9 @@ Codex and OpenCode, and what builds, tests and releases both.
 They need what [the plugin's page](plugin/README.md#requirements) lists, but
 neither takes the whole plugin: Codex does not tell a plugin's server which
 project it serves, and OpenCode has no plugins of this kind. The plugin's
-installer writes what each needs into the project instead. Run it there:
+installer writes what each needs into the project instead. Run it in the
+project's directory, [where you start the
+agent](plugin/README.md#where-to-start-the-agent):
 
 ```sh
 npx --yes @evref-bl/pharo-agent@latest install --host codex

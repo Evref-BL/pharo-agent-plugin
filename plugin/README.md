@@ -51,6 +51,13 @@ claude plugin install pharo-agent --marketplace Evref-BL/pharo-agent-plugin --sc
 Codex and OpenCode take it through
 [its installer](https://github.com/Evref-BL/pharo-agent-plugin#codex-and-opencode).
 
+## Where to start the agent
+
+In your project's directory, the one you work in: the images the agent
+creates belong to it. When that directory is in a git repository, each image
+the agent creates has the repository attached: that is where the agent
+exports the code it writes in the image, as Tonel files.
+
 ## What the agent gets
 
 **Images of its own.** The `image_*` tools list the templates files.pharo.org
@@ -82,8 +89,7 @@ It searches for existing issues first, and files only what you approve.
 
 Ask in your own words; the agent picks the tools. For example:
 
-- "Create a Pharo 14 image for this project and load its baseline from
-  `src`."
+- "Create a Pharo 14 image for this project and load its baseline."
 - "Find the senders of `#printOn:` in the `MyApp-Core` package, then run its
   tests."
 - "Rename the class `OrderLine` to `InvoiceLine`, run the package's tests,
