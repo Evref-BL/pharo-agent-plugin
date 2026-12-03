@@ -27,6 +27,9 @@
     "package:check": "npm pack --dry-run",
     "pin-plexus": "node scripts/pin-plexus.mjs"
   },
+  "dependencies": {
+    "@evref-bl/coding-agent-timeline": "0.2.0"
+  },
   "devDependencies": {
     "@evref-bl/pharo-mcp": "4.10.1",
     "@evref-bl/plexus": "1.8.0"

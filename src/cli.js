@@ -3,14 +3,23 @@ import { spawnSync } from "node:child_process";
 import { hosts, install, Refusal, skillsDirectory, thisRelease } from "./install.js";
 
 const usage = `Usage: pharo-agent install --host <codex|opencode>
+       pharo-agent report [--session ID] [options]
 
-Writes into the project in the current directory what a host without the
-plugin needs: the skills, into ${skillsDirectory}, and the pharo server entry,
-into .codex/config.toml or opencode.json. Run a later release's to update
-them. Claude Code installs the plugin from its marketplace instead.`;
+install writes into the project in the current directory what a host without
+the plugin needs: the skills, into ${skillsDirectory}, and the pharo server
+entry, into .codex/config.toml or opencode.json. Run a later release's to
+update them. Claude Code installs the plugin from its marketplace instead.
+
+report builds the page of one Claude Code session, to share as a report of
+a problem with the Pharo tools, with the versions of the tools, the images
+the session used and what they logged; pharo-agent report --help says more.`;
 
 /** Exits 0 on success, 1 on a refusal and 2 on a command line it cannot read. */
-function main(argv) {
+async function main(argv) {
+  if (argv[0] === "report") {
+    const { runReport } = await import("./report.js");
+    return runReport(argv.slice(1));
+  }
   if (argv.includes("--help") || argv.includes("-h")) {
     console.log(usage);
     return 0;
@@ -101,4 +110,4 @@ function unreadable(message) {
   return 2;
 }
 
-process.exitCode = main(process.argv.slice(2));
+process.exitCode = await main(process.argv.slice(2));

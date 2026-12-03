@@ -3,7 +3,8 @@
 The Pharo Agent plugin is the [`plugin`](plugin) folder:
 [its page](plugin/README.md) describes it and says how to install it in
 Claude Code. This repository also holds the installer that sets it up in
-Codex and OpenCode, and what builds, tests and releases both.
+Codex and OpenCode, the command that reports a problem with the tools, and
+what builds, tests and releases them.
 
 ## Codex and OpenCode
 
@@ -30,3 +31,20 @@ Codex reads `.codex/config.toml` only in a project it trusts, which it asks
 the first time it starts there; until then the skills arrive without the
 server. Its entry waits up to 30 minutes for a call, as Claude Code does, where
 Codex gives up after one minute by default: tests and loads run longer.
+
+## Report a problem
+
+When the Pharo tools misbehave in a Claude Code session, `report` builds the
+page of that session, to share with the maintainers:
+
+```sh
+npx --yes @evref-bl/pharo-agent@latest report                    # the recent sessions
+npx --yes @evref-bl/pharo-agent@latest report --session latest   # the last one
+```
+
+It is [coding-agent-timeline](https://github.com/Evref-BL/coding-agent-timeline#report-a-session)'s
+report, with each call's arguments and answer, and what the tools say of the
+machine: the plugin's and PLexus's versions, the project's images the
+session ran beside, and what they logged then. The page holds the session's
+prompts and stays on your machine; its **Export view** saves what you tick
+of it as the report to share, the logs left out until you tick them.

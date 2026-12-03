@@ -32,11 +32,12 @@ test("pins the pharo-mcp release PLexus loads into the images it creates", () =>
 
 // A release names the releases it was tested with, and the server's command
 // names the PLexus release exactly. The installer needs none of them: npx
-// fetches nothing but the installer.
-test("pins exact registry versions, none of which the installer needs", () => {
+// fetches the installer and the timeline, which report runs and which has no
+// dependencies of its own.
+test("pins exact registry versions, of which the commands need only the timeline", () => {
   const packageJson = readJson("package.json");
-  assert.equal(packageJson.dependencies, undefined);
-  for (const [name, version] of Object.entries(packageJson.devDependencies)) {
+  assert.deepEqual(Object.keys(packageJson.dependencies), ["@evref-bl/coding-agent-timeline"]);
+  for (const [name, version] of Object.entries({ ...packageJson.dependencies, ...packageJson.devDependencies })) {
     assert.match(version, /^\d+\.\d+\.\d+$/, name);
   }
 });
@@ -106,6 +107,7 @@ test("the lock records the release and its pins", () => {
   const lock = readJson("package-lock.json");
   assert.equal(lock.version, packageJson.version);
   assert.equal(lock.packages[""].version, packageJson.version);
+  assert.deepEqual(lock.packages[""].dependencies, packageJson.dependencies);
   assert.deepEqual(lock.packages[""].devDependencies, packageJson.devDependencies);
 });
 
