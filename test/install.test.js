@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { codexConfig, install, openCodeConfig, Refusal, serverCommand, thisRelease } from "../src/install.js";
+import { codexConfig, hosts, install, jsonConfig, openCodeConfig, Refusal, serverCommand, thisRelease } from "../src/install.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const command = serverCommand("9.9.9");
@@ -189,9 +189,97 @@ test("the command installs, refuses, and reads its command line", (t) => {
   assert.equal(claude.status, 1);
   assert.match(claude.stderr, /marketplace/);
 
-  for (const args of [[], ["setup"], ["install"], ["install", "--host"], ["install", "--host", "vscode"], ["install", "--dir", "."]]) {
+  for (const args of [[], ["setup"], ["install", "--host"], ["install", "--host", "vscode"], ["install", "--dir", "."]]) {
     const unreadable = run(...args);
     assert.equal(unreadable.status, 2, args.join(" "));
-    assert.match(unreadable.stderr, /Usage: pharo-agent install --host/);
+    assert.match(unreadable.stderr, /Usage: pharo-agent install \[--host </);
   }
+});
+
+const url = "http://127.0.0.1:4000";
+const inProject = serverCommand(thisRelease().plexus);
+const givenProject = serverCommand(thisRelease().plexus, { project: false });
+const commandAndArgs = (run) => ({ command: run[0], args: run.slice(1) });
+const stdio = (run) => ({ type: "stdio", ...commandAndArgs(run) });
+
+// Each host without the plugin as its documentation, or its source, says,
+// 2026-12-03: where it reads a project's skills, its project MCP file, the
+// stdio entry, and whether it starts the server in the project.
+const jsonHosts = {
+  copilot: { skills: ".github/skills", file: ".mcp.json", key: "mcpServers", entry: stdio(givenProject) },
+  cursor: { skills: ".agents/skills", file: ".cursor/mcp.json", key: "mcpServers", entry: stdio(givenProject) },
+  devin: { skills: ".agents/skills", file: ".devin/mcp_config.json", key: "mcpServers", entry: commandAndArgs(givenProject) },
+  factory: { skills: ".agents/skills", file: ".factory/mcp.json", key: "mcpServers", entry: stdio(givenProject) },
+  gemini: { skills: ".agents/skills", file: ".gemini/settings.json", key: "mcpServers", entry: commandAndArgs(givenProject) },
+  junie: { skills: ".agents/skills", file: ".junie/mcp/mcp.json", key: "mcpServers", entry: commandAndArgs(inProject) },
+  kiro: { skills: ".kiro/skills", file: ".kiro/settings/mcp.json", key: "mcpServers", entry: commandAndArgs(givenProject) },
+  qwen: { skills: ".agents/skills", file: ".qwen/settings.json", key: "mcpServers", entry: commandAndArgs(givenProject) },
+  amp: { skills: ".agents/skills", file: ".amp/settings.json", key: "amp.mcpServers", entry: commandAndArgs(givenProject) },
+  zed: { skills: ".agents/skills", file: ".zed/settings.json", key: "context_servers", entry: commandAndArgs(inProject) },
+  [undefined]: { skills: ".agents/skills", file: ".mcp.json", key: "mcpServers", entry: stdio(givenProject) },
+};
+
+test("every host the installer names is checked against its documentation", () => {
+  assert.deepEqual(Object.keys(hosts).sort(), ["codex", "opencode", ...Object.keys(jsonHosts).filter((name) => name !== "undefined")].sort());
+});
+
+for (const [name, { skills, file, key, entry }] of Object.entries(jsonHosts)) {
+  const host = name === "undefined" ? undefined : name;
+  test(`install for ${host ?? "any host"} writes the skills in ${skills} and the server in ${file}, and again the same`, (t) => {
+    const project = temporaryProject(t);
+    const done = install({ host, project });
+    assert.equal(done.config, file);
+    assert.ok(fs.existsSync(path.join(project, skills, "pharo-image-sync", "SKILL.md")));
+    assert.ok(fs.existsSync(path.join(project, skills, ".pharo-agent.json")));
+    const written = read(project, file);
+    assert.deepEqual(JSON.parse(written)[key].pharo, entry);
+
+    install({ host, project });
+    assert.equal(read(project, file), written);
+  });
+}
+
+test("a host's JSON file keeps its other servers and keys, and the pharo entry what it set besides its transport", () => {
+  const before = JSON.stringify(
+    { theme: "dark", mcpServers: { other: { command: "other" }, pharo: { type: "http", url, env: { PLEXUS_HOME: "/elsewhere" }, timeout: 600 } } },
+    null,
+    4,
+  );
+  const after = jsonConfig(before, command, ".mcp.json", "mcpServers", (run) => ({ command: run[0], args: run.slice(1) }));
+  assert.deepEqual(JSON.parse(after), {
+    theme: "dark",
+    mcpServers: {
+      other: { command: "other" },
+      pharo: { command: "npx", args: command.slice(1), env: { PLEXUS_HOME: "/elsewhere" }, timeout: 600 },
+    },
+  });
+  assert.match(after, /^ {4}"theme"/m);
+});
+
+test("a host's file that is not plain JSON is left to the user, with the entry to add", (t) => {
+  const project = temporaryProject(t);
+  fs.mkdirSync(path.join(project, ".zed"));
+  fs.writeFileSync(path.join(project, ".zed/settings.json"), "// Zed\n{}\n");
+  assert.throws(
+    () => install({ host: "zed", project }),
+    (error) => error instanceof Refusal && /not plain JSON[\s\S]*"context_servers"[\s\S]*"pharo": \{"command":"npx"/.test(error.message),
+  );
+  assert.deepEqual(fs.readdirSync(project), [".zed"]);
+});
+
+test("the command installs for any host with no --host, and says what a host still needs", (t) => {
+  const project = temporaryProject(t);
+  const env = { ...process.env, npm_config_offline: "true", npm_config_cache: path.join(project, ".npm-cache") };
+  const run = (...args) =>
+    spawnSync(process.execPath, [path.join(root, "src/cli.js"), ...args], { cwd: project, encoding: "utf8", env });
+
+  const any = run("install");
+  assert.equal(any.status, 0, any.stderr);
+  assert.match(any.stdout, /^Installed pharo-agent .* for any host in /);
+  assert.match(any.stdout, /as a local command: npx --yes @evref-bl\/plexus@\S+ mcp$/m);
+  assert.ok(fs.existsSync(path.join(project, ".agents/skills/.pharo-agent.json")));
+
+  const amp = run("install", "--host", "Amp");
+  assert.equal(amp.status, 0, amp.stderr);
+  assert.match(amp.stdout, /amp mcp approve pharo/);
 });

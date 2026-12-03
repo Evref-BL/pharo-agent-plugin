@@ -4,14 +4,56 @@ import { fileURLToPath } from "node:url";
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-/** Hosts that read the skills and a server entry from the project, not from a plugin. */
+/** Where most hosts read a project's skills. */
+export const skillsDirectory = ".agents/skills";
+
+/**
+ * A host whose project file lists its servers as a JSON object under `key`,
+ * each entry built from the command by `entry`. `project` says the host
+ * starts the server in the project.
+ */
+function jsonHost(name, configs, key, entry, { skills = skillsDirectory, project = false } = {}) {
+  return { name, skills, configs, project, edit: (text, command, file) => jsonConfig(text, command, file, key, entry) };
+}
+
+/** The entry most hosts take: the command and its arguments. */
+const commandAndArgs = (command) => ({ command: command[0], args: command.slice(1) });
+
+/** The same, saying it is a local command, for the hosts whose documentation writes so. */
+const stdio = (command) => ({ type: "stdio", ...commandAndArgs(command) });
+
+/**
+ * Hosts that read the skills and a server entry from the project, not from a
+ * plugin, each where its documentation, or its source, says. A host that
+ * starts the server in the project passes it as `.`; another gives it as MCP
+ * roots, or is asked for it by the server at the first call.
+ */
 export const hosts = {
-  codex: { name: "Codex", configs: [".codex/config.toml"], edit: codexConfig },
-  opencode: { name: "OpenCode", configs: ["opencode.json", "opencode.jsonc"], edit: openCodeConfig },
+  codex: { name: "Codex", skills: skillsDirectory, configs: [".codex/config.toml"], edit: codexConfig, project: true },
+  opencode: {
+    name: "OpenCode",
+    skills: skillsDirectory,
+    configs: ["opencode.json", "opencode.jsonc"],
+    edit: openCodeConfig,
+    project: true,
+  },
+  copilot: jsonHost("Copilot", [".mcp.json"], "mcpServers", stdio, { skills: ".github/skills" }),
+  cursor: jsonHost("Cursor", [".cursor/mcp.json"], "mcpServers", stdio),
+  devin: jsonHost("Devin", [".devin/mcp_config.json"], "mcpServers", commandAndArgs),
+  factory: jsonHost("Factory Droid", [".factory/mcp.json"], "mcpServers", stdio),
+  gemini: jsonHost("Gemini CLI", [".gemini/settings.json"], "mcpServers", commandAndArgs),
+  junie: jsonHost("Junie", [".junie/mcp/mcp.json"], "mcpServers", commandAndArgs, { project: true }),
+  kiro: jsonHost("Kiro", [".kiro/settings/mcp.json"], "mcpServers", commandAndArgs, { skills: ".kiro/skills" }),
+  qwen: jsonHost("Qwen Code", [".qwen/settings.json"], "mcpServers", commandAndArgs),
+  amp: {
+    ...jsonHost("Amp", [".amp/settings.json"], "amp.mcpServers", commandAndArgs),
+    notice: "Amp starts a project's server once approved: run `amp mcp approve pharo`.",
+  },
+  zed: jsonHost("Zed", [".zed/settings.json"], "context_servers", commandAndArgs, { project: true }),
 };
 
-/** Where both hosts read a project's skills. */
-export const skillsDirectory = ".agents/skills";
+/** What an install naming no host writes: the conventions most hosts read. */
+export const anyHost = jsonHost("any host", [".mcp.json"], "mcpServers", stdio);
 
 /** The record of what an install wrote among the skills, read by the next one. */
 export const recordFile = ".pharo-agent.json";
@@ -29,9 +71,13 @@ export function thisRelease(root = packageRoot) {
   };
 }
 
-/** The command that serves the project's images, with the PLexus a release pins. */
-export function serverCommand(plexus) {
-  return ["npx", "--yes", `@evref-bl/plexus@${plexus}`, "mcp", "--project", "."];
+/**
+ * The command that serves the project's images, with the PLexus a release
+ * pins: in the directory the host starts it in, for a host that starts it in
+ * the project, else in the project the host gives.
+ */
+export function serverCommand(plexus, { project = true } = {}) {
+  return ["npx", "--yes", `@evref-bl/plexus@${plexus}`, "mcp", ...(project ? ["--project", "."] : [])];
 }
 
 /**
@@ -40,17 +86,18 @@ export function serverCommand(plexus) {
  * nothing.
  */
 export function install({ host, project, release = thisRelease() }) {
-  const target = hosts[host];
+  const target = host === undefined ? anyHost : hosts[host];
   if (target === undefined) {
     throw new Refusal(`Unknown host ${host}.`);
   }
 
   const config = configFile(project, target);
-  const configured = target.edit(config.text, serverCommand(release.plexus), config.relative);
+  const command = serverCommand(release.plexus, { project: target.project === true });
+  const configured = target.edit(config.text, command, config.relative);
 
-  const skillsRoot = path.join(project, skillsDirectory);
+  const skillsRoot = path.join(project, target.skills);
   const recordPath = path.join(skillsRoot, recordFile);
-  const before = readRecord(recordPath);
+  const before = readRecord(recordPath, path.join(target.skills, recordFile));
   const skills = fs
     .readdirSync(release.skills, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(release.skills, entry.name, "SKILL.md")))
@@ -71,7 +118,16 @@ export function install({ host, project, release = thisRelease() }) {
   fs.mkdirSync(path.dirname(config.path), { recursive: true });
   fs.writeFileSync(config.path, configured);
 
-  return { host: target.name, release, skills, removed, config: config.relative };
+  return {
+    host: target.name,
+    release,
+    skills,
+    removed,
+    skillsDirectory: target.skills,
+    config: config.relative,
+    command,
+    ...(target.notice ? { notice: target.notice } : {}),
+  };
 }
 
 /** The host's project configuration: the first that exists, else the first it reads. */
@@ -81,7 +137,7 @@ function configFile(project, target) {
   return { relative, path: file, text: fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "" };
 }
 
-function readRecord(file) {
+function readRecord(file, shown) {
   if (!fs.existsSync(file)) {
     return { skills: [] };
   }
@@ -94,7 +150,7 @@ function readRecord(file) {
     // Said below, as for a record of the wrong shape.
   }
   throw new Refusal(
-    `${path.join(skillsDirectory, recordFile)} does not say which skills an earlier install wrote: delete it, and any of those skills, then install again.`,
+    `${shown} does not say which skills an earlier install wrote: delete it, and any of those skills, then install again.`,
   );
 }
 
@@ -235,6 +291,34 @@ export function openCodeConfig(text, command, file = "opencode.json") {
 function openCodeEntry(earlier, command) {
   const { type, command: _command, enabled, ...rest } = isObject(earlier) ? earlier : {};
   return { type: "local", command, ...rest };
+}
+
+/** The keys that say how an entry reaches its server, which the release's entry replaces. */
+const transportKeys = ["type", "command", "args", "url", "httpUrl", "serverUrl", "uri", "transport"];
+
+/**
+ * A host's JSON configuration with its `pharo` server, under `key`, running
+ * `command` as `entry` builds it. Every other key is kept, the entry's own
+ * included, such as its env.
+ */
+export function jsonConfig(text, command, file, key, entry) {
+  const byHand = (why) =>
+    new Refusal(
+      `${file} ${why}. Add the pharo server to its "${key}" yourself:\n\n"pharo": ${JSON.stringify(entry(command))}`,
+    );
+  let config;
+  try {
+    config = text.trim() === "" ? {} : JSON.parse(text);
+  } catch {
+    throw byHand("is not plain JSON, which this edits");
+  }
+  if (!isObject(config) || (config[key] !== undefined && !isObject(config[key]))) {
+    throw byHand("does not hold a configuration this edits");
+  }
+  const earlier = isObject(config[key]?.pharo) ? config[key].pharo : {};
+  const kept = Object.fromEntries(Object.entries(earlier).filter(([name]) => !transportKeys.includes(name)));
+  config[key] = { ...config[key], pharo: { ...entry(command), ...kept } };
+  return `${JSON.stringify(config, null, indentation(text))}\n`;
 }
 
 function isObject(value) {
