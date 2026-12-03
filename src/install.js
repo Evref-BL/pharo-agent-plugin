@@ -206,8 +206,8 @@ export function openCodeConfig(text, command, file = "opencode.json") {
 
 /** The pharo entry running `command`, with what an earlier one set besides. */
 function openCodeEntry(earlier, command) {
-  const { type, command: _command, codemode, enabled, ...rest } = isObject(earlier) ? earlier : {};
-  return { type: "local", command, ...rest, codemode: false };
+  const { type, command: _command, enabled, ...rest } = isObject(earlier) ? earlier : {};
+  return { type: "local", command, ...rest };
 }
 
 function isObject(value) {
