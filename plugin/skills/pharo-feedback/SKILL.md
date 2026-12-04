@@ -75,7 +75,7 @@ gh api repos/Evref-BL/MCP/contents/.github/ISSUE_TEMPLATE/bug.yml -H "Accept: ap
 
 One issue per problem; findings that share a cause make one issue. Title it
 with what goes wrong, in the tool's own terms. Keep the body short. Where the
-form asks for the version, give the tool's name; `pharo-agent 1.9.0`; the
+form asks for the version, give the tool's name; `pharo-agent 1.9.1`; the
 image's Pharo version, and the Pharo MCP release it holds when `image_list`
 says it is older than the one images are created with; the host you run in.
 Quote an error, trimmed, and reproduce with the smallest call or steps.
