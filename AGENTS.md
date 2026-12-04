@@ -4,10 +4,12 @@ The plugin is the `plugin/` folder: manifests, a server declaration and
 skills. `plugin/.mcp.json` runs the PLexus release the plugin pins with
 `npx`, in the project Claude Code names; `plugin/mcp.json` runs it for the
 hosts that read Agent Plugins, which name none, so the server learns the
-project from the host. The rest of the repository builds,
-tests and publishes it, with its one piece of code: the installer,
+project from the host. The rest of the repository builds, tests and
+publishes it, with its code, run from npm with `npx`: the installer,
 `pharo-agent install`, which writes the skills and the server entry into a
-project for the hosts that cannot take the plugin, run from npm with `npx`.
+project for the hosts that cannot take the plugin, and `pharo-agent report`,
+coding-agent-timeline's report of a session with what the Pharo tools say of
+the machine as its evidence.
 
 ## Boundaries
 
@@ -18,16 +20,20 @@ project for the hosts that cannot take the plugin, run from npm with `npx`.
   copies built from the pinned `@evref-bl/pharo-mcp` by `npm run skills`, and
   `src/hosts.js` is its hosts module, copied by `npm run hosts`. Fix them in
   MCP; never edit a copy.
+- coding-agent-timeline owns the report: reading the session, blanking it,
+  and its page. It names no tool; `src/report.js` gives it the evidence.
 - This repository owns the manifests, the marketplaces, the server
-  declaration, the `pharo-feedback` skill and the release.
+  declaration, the `pharo-feedback` skill, the report's evidence and the
+  release.
 
 ## Rules
 
 - `plugin/` holds only what a host reads. The plugin directory scans that
   folder alone, and a host installs nothing into it: no `package.json`, no
   dependencies.
-- Pin dependencies to exact released versions: a release names the PLexus
-  and MCP it was tested with. `npx` resolves PLexus's own dependencies within
+- Pin dependencies to exact released versions: a release names the PLexus,
+  MCP and coding-agent-timeline it was tested with. The timeline is the one
+  dependency the commands load, for `report`. `npx` resolves PLexus's own dependencies within
   its ranges when a user first starts a release. `package.json` is the one
   place the PLexus pin is written; `npm run pin-plexus` moves it into
   `plugin/.mcp.json`, `plugin/mcp.json` and the plugin's page.
