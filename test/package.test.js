@@ -59,15 +59,20 @@ test("runs the PLexus it pins, in the project Claude Code names", () => {
   });
 });
 
-// Hosts that take the plugin as an Agent Plugin read mcp.json, start the
-// server in the plugin's folder and name no project: the server learns it
-// from the host.
-test("runs the PLexus it pins for Agent Plugins hosts, which learns the project from the host", () => {
+// Hosts that take the plugin as an Agent Plugin read mcp.json and start the
+// server in the plugin's folder. VS Code's Copilot names its session's folder
+// in COPILOT_SESSION_CWD; the others name none, and the server, finding the
+// variable unset, learns the project from the host.
+test("runs the PLexus it pins for Agent Plugins hosts, in the project Copilot names or one learned from the host", () => {
   const plexus = readJson("package.json").devDependencies["@evref-bl/plexus"];
   assert.deepEqual(readJson("plugin/mcp.json"), {
     $schema: "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
     mcpServers: {
-      pharo: { type: "stdio", command: "npx", args: ["--yes", `@evref-bl/plexus@${plexus}`, "mcp"] },
+      pharo: {
+        type: "stdio",
+        command: "npx",
+        args: ["--yes", `@evref-bl/plexus@${plexus}`, "mcp", "--project-env", "COPILOT_SESSION_CWD"],
+      },
     },
   });
 });

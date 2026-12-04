@@ -3,8 +3,9 @@
 The plugin is the `plugin/` folder: manifests, a server declaration and
 skills. `plugin/.mcp.json` runs the PLexus release the plugin pins with
 `npx`, in the project Claude Code names; `plugin/mcp.json` runs it for the
-hosts that read Agent Plugins, which name none, so the server learns the
-project from the host. The rest of the repository builds, tests and
+hosts that read Agent Plugins, in the project VS Code's Copilot names in
+`COPILOT_SESSION_CWD`; the other hosts name none, so the server learns the
+project from them. The rest of the repository builds, tests and
 publishes it, with its code, run from npm with `npx`: the installer,
 `pharo-agent install`, which writes the skills and the server entry into a
 project for the hosts that cannot take the plugin, and `pharo-agent report`,
