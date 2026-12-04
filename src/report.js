@@ -115,7 +115,8 @@ export function evidence(
         text: own.debugLog.map((entry) => entry.text).join("\n\n") + earlier,
       });
     }
-    for (const startLog of own?.starts ?? []) {
+    // A start that printed nothing says nothing a log box would show.
+    for (const startLog of (own?.starts ?? []).filter((each) => each.stdout || each.stderr)) {
       sections.push({
         title: `Image ${image.name}: the end of what the start at ${minute(startLog.started)} printed`,
         text: [startLog.stdout && `stdout:\n${startLog.stdout}`, startLog.stderr && `stderr:\n${startLog.stderr}`]
