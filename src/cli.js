@@ -3,16 +3,26 @@ import { spawnSync } from "node:child_process";
 import { anyHost, hosts, install, Refusal, skillsDirectory, thisRelease } from "./install.js";
 
 const usage = `Usage: pharo-agent install [--host <${Object.keys(hosts).join("|")}>]
+       pharo-agent report [--session ID] [options]
 
-Writes into the project in the current directory what a host without the
-plugin needs: the skills and the pharo server entry. With no --host, the
+install writes into the project in the current directory what a host without
+the plugin needs: the skills and the pharo server entry. With no --host, the
 skills go into ${skillsDirectory} and the entry into ${anyHost.configs[0]}, which
 most hosts read; --host writes them where that host reads them. Run a later
 release's to update them. Claude Code installs the plugin from its
-marketplace instead.`;
+marketplace instead.
+
+report builds the page of one Claude Code session, with the versions of the
+Pharo tools, the images the session used and what they logged. The page
+stays on your machine; its Export view saves what you tick of it as the
+report of a problem to share. pharo-agent report --help says more.`;
 
 /** Exits 0 on success, 1 on a refusal and 2 on a command line it cannot read. */
-function main(argv) {
+async function main(argv) {
+  if (argv[0] === "report") {
+    const { runReport } = await import("./report.js");
+    return runReport(argv.slice(1));
+  }
   if (argv.includes("--help") || argv.includes("-h")) {
     console.log(usage);
     return 0;
@@ -105,4 +115,4 @@ function unreadable(message) {
   return 2;
 }
 
-process.exitCode = main(process.argv.slice(2));
+process.exitCode = await main(process.argv.slice(2));
