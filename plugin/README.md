@@ -48,8 +48,8 @@ each clone:
 claude plugin install pharo-agent --marketplace Evref-BL/pharo-agent-plugin --scope project
 ```
 
-Codex and OpenCode take it through
-[its installer](https://github.com/Evref-BL/pharo-agent-plugin#codex-and-opencode).
+Other agent hosts take it through
+[its installer](https://github.com/Evref-BL/pharo-agent-plugin#other-agent-hosts).
 
 ## Where to start the agent
 
