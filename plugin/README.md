@@ -90,8 +90,8 @@ so their schemas stay out of the context. What exists depends on the MCP the
 image holds.
 
 **Pharo guidance.** MCP's `pharo-*` skills, and its guide as the
-`pharo-guide` skill, which says what to check first and which skill or
-reference fits a task.
+`pharo-guide` skill, which says what to check first and which skill fits a
+task.
 
 **A way to report what got in its way.** The `pharo-feedback` skill has the
 agent look back over the conversation for tool calls that failed, misled it

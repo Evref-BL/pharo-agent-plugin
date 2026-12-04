@@ -1,6 +1,6 @@
 ---
 name: pharo-guide
-description: Read before working in a live Pharo image through these tools. Says what to check first, which skill or reference fits the task, and the workflow from inspecting a change to exporting it.
+description: Read before working in a live Pharo image through these tools. Says what to check first, which skill fits the task, and the workflow from inspecting a change to exporting it.
 ---
 
 # Pharo MCP Agent Guide
