@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { buildSkills, guideSkill, ownSkills, pinnedTemplates } from "../scripts/build-skills.mjs";
+import { buildSkills, ownSkills, pinnedTemplates } from "../scripts/build-skills.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -37,6 +37,24 @@ test("the skills are the pinned pharo-mcp's, as npm run skills writes them", () 
   }
 });
 
+test("the built skills are the release's own, and its guide is not one of them", () => {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "pharo-agent-skills-"));
+  try {
+    const templates = path.join(scratch, "templates");
+    fs.mkdirSync(path.join(templates, "pharo-skills", "pharo-coding"), { recursive: true });
+    fs.writeFileSync(path.join(templates, "pharo-skills", "pharo-coding", "SKILL.md"), "---\nname: pharo-coding\n---\n");
+    fs.writeFileSync(path.join(templates, "pharo.AGENTS.md"), "# Guide\n");
+    const skills = path.join(scratch, "skills");
+    fs.mkdirSync(path.join(skills, "pharo-guide"), { recursive: true });
+
+    buildSkills(templates, skills);
+
+    assert.deepEqual(fs.readdirSync(skills), ["pharo-coding"]);
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
 test("every skill has the name of its directory", () => {
   for (const name of fs.readdirSync(path.join(root, "plugin", "skills"))) {
     const skill = fs.readFileSync(path.join(root, "plugin", "skills", name, "SKILL.md"), "utf8");
@@ -44,16 +62,3 @@ test("every skill has the name of its directory", () => {
   }
 });
 
-test("the guide's links reach files the plugin ships", () => {
-  const guide = path.join(root, "plugin", "skills", guideSkill);
-  const text = fs.readFileSync(path.join(guide, "SKILL.md"), "utf8");
-  const links = [...text.matchAll(/\]\(([^)]+)\)/g)].map((match) => match[1]);
-  assert.ok(links.length > 0);
-  for (const link of links) {
-    assert.ok(fs.existsSync(path.join(guide, link)), link);
-  }
-  for (const [, skill] of text.matchAll(/the `(pharo-[a-z-]+)` skill/g)) {
-    assert.ok(fs.existsSync(path.join(root, "plugin", "skills", skill, "SKILL.md")), skill);
-  }
-  assert.doesNotMatch(text, /skills\/pharo-/);
-});

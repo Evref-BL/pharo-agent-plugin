@@ -13,10 +13,11 @@ the Pharo tools say of the machine as its evidence.
 
 - PLexus owns images and the server: the image tools, passing calls to an
   image, the server's instructions to the host, and its telemetry.
-- MCP owns the tools inside an image and the Pharo guidance. The `pharo-*`
-  skills here, apart from `pharo-feedback`, are copies built from the pinned
-  `@evref-bl/pharo-mcp` by `npm run skills`. Fix them in MCP's templates;
-  never edit a copy.
+- MCP owns the tools inside an image, the Pharo guidance and what each agent
+  host reads. The `pharo-*` skills here, apart from `pharo-feedback`, are
+  copies built from the pinned `@evref-bl/pharo-mcp` by `npm run skills`, and
+  `src/hosts.js` is its hosts module, copied by `npm run hosts`. Fix them in
+  MCP; never edit a copy.
 - coding-agent-timeline owns the report: reading the session, blanking it,
   and its page. It names no tool; `src/report.js` gives it the evidence.
 - This repository owns the manifests, the marketplaces, the server
@@ -36,7 +37,7 @@ the Pharo tools say of the machine as its evidence.
   `plugin/.mcp.json` and the plugin's page.
 - The `@evref-bl/pharo-mcp` pin is the MCP release PLexus loads into the
   images it creates. `update-plexus.yml` moves both pins, rebuilds the
-  skills and runs `pin-plexus`.
+  skills, copies the hosts and runs `pin-plexus`.
 - `scripts/set-version.mjs` moves every reference to the release: the
   manifests and the feedback skill's version.
 - The marketplaces install from `stable`, which the release workflow moves to

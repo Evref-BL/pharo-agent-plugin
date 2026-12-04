@@ -1,14 +1,16 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { hosts, install, Refusal, skillsDirectory, thisRelease } from "./install.js";
+import { anyHost, hosts, install, Refusal, skillsDirectory, thisRelease } from "./install.js";
 
-const usage = `Usage: pharo-agent install --host <codex|opencode>
+const usage = `Usage: pharo-agent install [--host <${Object.keys(hosts).join("|")}>]
        pharo-agent report [--session ID] [options]
 
 install writes into the project in the current directory what a host without
-the plugin needs: the skills, into ${skillsDirectory}, and the pharo server
-entry, into .codex/config.toml or opencode.json. Run a later release's to
-update them. Claude Code installs the plugin from its marketplace instead.
+the plugin needs: the skills and the pharo server entry. With no --host, the
+skills go into ${skillsDirectory} and the entry into ${anyHost.configs[0]}, which
+most hosts read; --host writes them where that host reads them. Run a later
+release's to update them. Claude Code installs the plugin from its
+marketplace instead.
 
 report builds the page of one Claude Code session, with the versions of the
 Pharo tools, the images the session used and what they logged. The page
@@ -45,29 +47,31 @@ async function main(argv) {
       return unreadable("--host needs a value");
     }
   }
-  if (host === undefined) {
-    return unreadable("Missing --host");
-  }
-
-  const key = host.trim().toLowerCase();
+  const key = host?.trim().toLowerCase();
   if (key === "claude" || key === "claude-code") {
     console.error(
       "pharo-agent: Claude Code installs the plugin itself: /plugin install pharo-agent --marketplace Evref-BL/pharo-agent-plugin.",
     );
     return 1;
   }
-  if (!Object.hasOwn(hosts, key)) {
-    return unreadable(`--host is ${Object.keys(hosts).join(" or ")}`);
+  if (key !== undefined && !Object.hasOwn(hosts, key)) {
+    return unreadable(`--host is one of ${Object.keys(hosts).join(", ")}, or left out for any other host`);
   }
 
   try {
     const done = install({ host: key, project: process.cwd() });
     const lines = [
       `Installed pharo-agent ${done.release.version} for ${done.host} in ${process.cwd()}:`,
-      `  ${skillsDirectory}: ${done.skills.join(", ")}`,
-      ...(done.removed.length > 0 ? [`  removed from ${skillsDirectory}: ${done.removed.join(", ")}`] : []),
+      `  ${done.skillsDirectory}: ${done.skills.join(", ")}`,
+      ...(done.removed.length > 0 ? [`  removed from ${done.skillsDirectory}: ${done.removed.join(", ")}`] : []),
       `  ${done.config}: the pharo server, running PLexus ${done.release.plexus}`,
       fetchPlexus(done.release.plexus),
+      ...(key === undefined
+        ? [
+            `A host that does not read ${done.config} takes the pharo server in its own MCP settings, as a local command: ${done.command.join(" ")}`,
+          ]
+        : []),
+      ...(done.notice ? [done.notice] : []),
       key === "codex"
         ? "Codex reads .codex/config.toml in a trusted project only. A new session loads both."
         : "A new session loads both.",
