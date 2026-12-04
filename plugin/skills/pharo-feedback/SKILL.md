@@ -63,17 +63,22 @@ instead of a new issue.
 
 ## Drafting
 
-One issue per problem; findings that share a cause make one issue. Title it
-with what goes wrong, in the tool's own terms. Keep the body short:
+Read the repository's `CONTRIBUTING.md` and its issue forms, and follow them.
+`gh issue create` skips the forms, so write the body under the headings of
+the one that fits, as Markdown `###` headings:
 
-- **Tool:** its name; `pharo-agent 1.8.0`; the image's Pharo version, and
-  the Pharo MCP release it holds when `image_list` says it is older than the
-  one images are created with; the host you run in.
-- **What happened:** what you asked for and what came back, the error quoted
-  and trimmed.
-- **Expected:** what would have served.
-- **Workaround:** what worked instead, or none.
-- **To reproduce:** the smallest call, or steps, that show it.
+```sh
+gh api repos/Evref-BL/MCP/contents/CONTRIBUTING.md -H "Accept: application/vnd.github.raw"
+gh api repos/Evref-BL/MCP/contents/.github/ISSUE_TEMPLATE --jq '.[].name'
+gh api repos/Evref-BL/MCP/contents/.github/ISSUE_TEMPLATE/bug.yml -H "Accept: application/vnd.github.raw"
+```
+
+One issue per problem; findings that share a cause make one issue. Title it
+with what goes wrong, in the tool's own terms. Keep the body short. Where the
+form asks for the version, give the tool's name; `pharo-agent 1.8.0`; the
+image's Pharo version, and the Pharo MCP release it holds when `image_list`
+says it is older than the one images are created with; the host you run in.
+Quote an error, trimmed, and reproduce with the smallest call or steps.
 
 End with: "Reported through the pharo-agent feedback skill."
 
@@ -95,8 +100,9 @@ gh issue create --repo Evref-BL/MCP --title "<title>" --body-file <draft>
 ```
 
 Without `gh` or its login, give each draft as a link that opens the form
-already filled, `https://github.com/<owner>/<repo>/issues/new?title=…&body=…`
-with both values URL-encoded, and let the user submit it. A comment on an
+already filled, `https://github.com/<owner>/<repo>/issues/new?template=<form>.yml&title=…&<field>=…`,
+each field by the `id` its form gives it and each value URL-encoded, and let
+the user submit it. A comment on an
 existing issue goes the same way.
 
 Report what was filed, with its link.
