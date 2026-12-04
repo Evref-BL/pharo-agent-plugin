@@ -2,9 +2,9 @@
 
 The Pharo Agent plugin is the [`plugin`](plugin) folder:
 [its page](plugin/README.md) describes it and says how to install it in
-Claude Code. This repository also holds the installer that sets it up in
-other agent hosts, the command that reports a problem with the tools, and
-what builds, tests and releases them.
+Claude Code and VS Code. This repository also holds the installer that sets
+it up in other agent hosts, the command that reports a problem with the
+tools, and what builds, tests and releases them.
 
 ## Other agent hosts
 

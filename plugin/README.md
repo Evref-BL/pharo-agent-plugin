@@ -48,6 +48,14 @@ each clone:
 claude plugin install pharo-agent --marketplace Evref-BL/pharo-agent-plugin --scope project
 ```
 
+In VS Code, Copilot's agent installs it from the same marketplace, in the
+chat:
+
+```text
+/plugin marketplace add Evref-BL/pharo-agent-plugin
+/plugin install pharo-agent@evref-bl
+```
+
 Other agent hosts take it through
 [its installer](https://github.com/Evref-BL/pharo-agent-plugin#other-agent-hosts).
 
