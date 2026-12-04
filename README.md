@@ -28,5 +28,5 @@ every clone the same setup.
 
 Codex reads `.codex/config.toml` only in a project it trusts, which it asks
 the first time it starts there; until then the skills arrive without the
-server. In OpenCode the entry sets `codemode: false`, which keeps OpenCode
-from hiding its tools inside `execute`.
+server. Its entry waits up to 30 minutes for a call, as Claude Code does, where
+Codex gives up after one minute by default: tests and loads run longer.

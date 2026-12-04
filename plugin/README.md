@@ -58,15 +58,29 @@ creates belong to it. When that directory is in a git repository, each image
 the agent creates has the repository attached: that is where the agent
 exports the code it writes in the image, as Tonel files.
 
+When an image of yours has that clone registered in Iceberg, give the agent a
+worktree of it and start the agent there, so that each checkout has one
+writer:
+
+```sh
+git worktree add ../shop-parser -b parser
+```
+
+The agent's branch is then in your clone's repository at once: your image's
+Iceberg shows its commits without a push.
+
 ## What the agent gets
 
 **Images of its own.** The `image_*` tools list the templates files.pharo.org
 publishes, create an image from one, start, stop and delete it, and list the
-images and which run. A project's images are those of its scope, the name of
-the project's directory, so projects whose directories share a name share
-their images. An image takes one writer, so an agent creates one per subject
-rather than share one. [PLexus's
-documentation](https://github.com/Evref-BL/PLexus/blob/v1.8.0/docs/mcp-server.md)
+images and which run. The agent works only in those, never in yours. To watch
+one, ask the agent to start it with its window (`display: interactive`), or
+set `PLEXUS_DISPLAY=interactive` in the environment the host runs with for
+every image: Iceberg there shows its changes. A project's images are those of
+its scope, the name of the project's directory and a hash of its path, so each
+directory has its own. An image takes one writer, so an agent creates one per
+subject rather than share one. [PLexus's
+documentation](https://github.com/Evref-BL/PLexus/blob/v1.9.0/docs/mcp-server.md)
 says what each tool does.
 
 **The tools of each running image.** Every call names the image it is for: a
@@ -75,9 +89,8 @@ session's. The common tools are listed; the image searches the rest itself,
 so their schemas stay out of the context. What exists depends on the MCP the
 image holds.
 
-**Pharo guidance.** MCP's `pharo-*` skills, and its guide as the
-`pharo-guide` skill, which says what to check first and which skill or
-reference fits a task.
+**Pharo guidance.** MCP's `pharo-*` skills, each opened when the task it
+names comes up.
 
 **A way to report what got in its way.** The `pharo-feedback` skill has the
 agent look back over the conversation for tool calls that failed, misled it
@@ -123,7 +136,7 @@ sent anywhere else, except traces, when you configure an exporter (below).
 
 PLexus traces the calls it serves with OpenTelemetry once its settings name an
 exporter, and sends nothing otherwise.
-[PLexus's observability guide](https://github.com/Evref-BL/PLexus/blob/v1.8.0/docs/observability.md)
+[PLexus's observability guide](https://github.com/Evref-BL/PLexus/blob/v1.9.0/docs/observability.md)
 says where the settings go and what each span holds.
 
 ## Privacy

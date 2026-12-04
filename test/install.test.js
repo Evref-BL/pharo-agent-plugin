@@ -26,13 +26,14 @@ test("the server entry runs the PLexus the release pins, in the project", () => 
   assert.deepEqual(serverCommand(release.plexus), ["npx", "--yes", `@evref-bl/plexus@${release.plexus}`, "mcp", "--project", "."]);
 });
 
-test("Codex gets a pharo table, after what the file already holds", () => {
-  const table = '[mcp_servers.pharo]\ncommand = "npx"\nargs = ["--yes", "@evref-bl/plexus@9.9.9", "mcp", "--project", "."]\n';
+test("Codex gets a pharo table, after what the file already holds, waiting as long as Claude Code", () => {
+  const table =
+    '[mcp_servers.pharo]\ncommand = "npx"\nargs = ["--yes", "@evref-bl/plexus@9.9.9", "mcp", "--project", "."]\nstartup_timeout_sec = 60\ntool_timeout_sec = 1800\n';
   assert.equal(codexConfig("", command), table);
   assert.equal(codexConfig('model = "o3"\n\n[mcp_servers.other]\ncommand = "x"\n', command), `model = "o3"\n\n[mcp_servers.other]\ncommand = "x"\n\n${table}`);
 });
 
-test("Codex's pharo table gets the release's command where it was, its other settings kept", () => {
+test("Codex's pharo table gets the release's command where it was, its other settings and waits kept", () => {
   const before = [
     'model = "o3"',
     "",
@@ -41,7 +42,7 @@ test("Codex's pharo table gets the release's command where it was, its other set
     "args = [",
     '  "mcp",',
     "]",
-    "startup_timeout_sec = 60",
+    "startup_timeout_sec = 120",
     "",
     "[profiles.fast]",
     'model = "o4"',
@@ -59,7 +60,8 @@ test("Codex's pharo table gets the release's command where it was, its other set
       '[mcp_servers."pharo"]',
       'command = "npx"',
       'args = ["--yes", "@evref-bl/plexus@9.9.9", "mcp", "--project", "."]',
-      "startup_timeout_sec = 60",
+      "tool_timeout_sec = 1800",
+      "startup_timeout_sec = 120",
       "",
       "[profiles.fast]",
       'model = "o4"',
@@ -85,12 +87,12 @@ test("Codex's pharo server in another form is left to the user", () => {
 test("OpenCode gets the pharo server under mcp.servers, every other key kept", () => {
   assert.deepEqual(JSON.parse(openCodeConfig("", command)), {
     $schema: "https://opencode.ai/config.json",
-    mcp: { servers: { pharo: { type: "local", command, codemode: false } } },
+    mcp: { servers: { pharo: { type: "local", command } } },
   });
   const edited = openCodeConfig('{\n    "model": "x",\n    "mcp": { "servers": { "other": { "type": "remote" } } }\n}\n', command);
   assert.deepEqual(JSON.parse(edited), {
     model: "x",
-    mcp: { servers: { other: { type: "remote" }, pharo: { type: "local", command, codemode: false } } },
+    mcp: { servers: { other: { type: "remote" }, pharo: { type: "local", command } } },
   });
   assert.match(edited, /^\{\n {4}"model"/);
 });
@@ -98,18 +100,18 @@ test("OpenCode gets the pharo server under mcp.servers, every other key kept", (
 test("OpenCode's older shape is kept where the file lists other servers that way", () => {
   assert.deepEqual(JSON.parse(openCodeConfig('{"mcp": {"other": {"type": "remote"}}}', command)).mcp, {
     other: { type: "remote" },
-    pharo: { type: "local", command, enabled: true, codemode: false },
+    pharo: { type: "local", command, enabled: true },
   });
   // An entry the README gave in that shape, alone, moves to the current one.
   assert.deepEqual(JSON.parse(openCodeConfig('{"mcp": {"pharo": {"type": "local", "command": ["old"]}}}', command)).mcp, {
-    servers: { pharo: { type: "local", command, codemode: false } },
+    servers: { pharo: { type: "local", command } },
   });
 });
 
 test("OpenCode's pharo entry keeps what it set besides the command", () => {
   const earlier = '{"mcp": {"servers": {"pharo": {"type": "local", "command": ["old"], "timeout": 60, "codemode": true}}}}';
   const after = openCodeConfig(earlier, command);
-  assert.deepEqual(JSON.parse(after).mcp.servers.pharo, { type: "local", command, timeout: 60, codemode: false });
+  assert.deepEqual(JSON.parse(after).mcp.servers.pharo, { type: "local", command, timeout: 60, codemode: true });
   assert.equal(openCodeConfig(after, command), after);
 });
 
