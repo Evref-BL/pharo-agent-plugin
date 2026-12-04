@@ -4,7 +4,7 @@
       "command": "npx",
       "args": [
         "--yes",
-        "@evref-bl/plexus@1.9.0",
+        "@evref-bl/plexus@1.10.0",
         "mcp",
         "--project-env",
         "CLAUDE_PROJECT_DIR"
