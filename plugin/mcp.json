@@ -7,7 +7,9 @@
       "args": [
         "--yes",
         "@evref-bl/plexus@1.9.0",
-        "mcp"
+        "mcp",
+        "--project-env",
+        "COPILOT_SESSION_CWD"
       ]
     }
   }
