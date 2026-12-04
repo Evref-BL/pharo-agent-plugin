@@ -89,6 +89,30 @@ Reproduce on Pharo's own classes, such as `Object` or `OrderedCollection`, or
 describe the shape of what you had. When a problem cannot be shown without the
 project's material, say so and let the user decide.
 
+## The session's report
+
+In Claude Code, when an issue needs more than its body can show, such as the
+calls that led to it or an image's logs, offer to build this session's
+report. It is private: it stays on the user's machine, and goes only to a
+maintainer who asks for it, by the means they give. Never attach it to an
+issue, link it or upload it anywhere.
+
+Build it outside the project, so that it is never committed:
+
+```sh
+npx --yes @evref-bl/pharo-agent@latest report --session latest --keep details,fails --out ~/pharo-agent-report.html
+```
+
+It holds the calls, their tools, times and failures, what the tools say of
+the machine, and the parts `--keep` names: `details,fails` leaves out the
+prompts, your answers, and each call's arguments and answer. Add `depth` for
+those, or `logs` for the images' logs, only where the problem needs them,
+and say so. `--from` and `--to` keep only what ran between two times, such as
+`14:05`. Tell the user where the report is, and to open it before sending
+it: secrets, emails and names in it are blanked only as a best effort. Then
+end the issue with: "A session report can be sent privately to a maintainer
+who asks."
+
 ## Propose, then file
 
 Show every draft in full, with its repository, and ask which to file. Where
