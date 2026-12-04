@@ -70,5 +70,7 @@ report, with each call's arguments and answer, and what the tools say of the
 machine: the plugin's and PLexus's versions, the project's images the
 session used, the errors they logged then and the end of what their starts
 printed. The page holds the session's prompts and stays on your machine; its
-**Export view** saves what you tick of it as the report to share, the logs
-left out until you tick them.
+**Export view** saves what you tick of it as the report to send, the logs
+left out until you tick them. A report goes privately to a maintainer who asks
+for it, never in an issue or anywhere public. The pharo-feedback skill offers
+to build it when an issue needs more than its body can show.
