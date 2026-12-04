@@ -6,7 +6,7 @@
       "command": "npx",
       "args": [
         "--yes",
-        "@evref-bl/plexus@1.8.0",
+        "@evref-bl/plexus@1.9.0",
         "mcp"
       ]
     }
