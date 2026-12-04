@@ -82,7 +82,8 @@ const logs = [
     debugLog: [{ time: "2026-11-03T14:20:00.000Z", text: "Error: boom\n3 November 2026 3:20:00 pm" }],
     earlierEntries: 2,
     debugLogFrom: "2026-11-03T14:10:00.000Z",
-    starts: [{ started: "2026-11-03T14:15:00.000Z", stderr: "segmentation fault" }],
+    // A start that printed nothing, then one that crashed.
+    starts: [{ started: "2026-11-03T14:05:00.000Z" }, { started: "2026-11-03T14:15:00.000Z", stderr: "segmentation fault" }],
   },
 ];
 
