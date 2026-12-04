@@ -2,12 +2,14 @@
 
 The plugin is the `plugin/` folder: manifests, a server declaration and
 skills. `plugin/.mcp.json` runs the PLexus release the plugin pins with
-`npx`, in the project the host names. The rest of the repository builds,
-tests and publishes it, with its code, run from npm with `npx`: the
-installer, `pharo-agent install`, which writes the skills and the server
-entry into a project for the hosts that cannot take the plugin, and
-`pharo-agent report`, coding-agent-timeline's report of a session with what
-the Pharo tools say of the machine as its evidence.
+`npx`, in the project Claude Code names; `plugin/mcp.json` runs it for the
+hosts that read Agent Plugins, which name none, so the server learns the
+project from the host. The rest of the repository builds, tests and
+publishes it, with its code, run from npm with `npx`: the installer,
+`pharo-agent install`, which writes the skills and the server entry into a
+project for the hosts that cannot take the plugin, and `pharo-agent report`,
+coding-agent-timeline's report of a session with what the Pharo tools say of
+the machine as its evidence.
 
 ## Boundaries
 
@@ -34,7 +36,7 @@ the Pharo tools say of the machine as its evidence.
   dependency the commands load, for `report`. `npx` resolves PLexus's own dependencies within
   its ranges when a user first starts a release. `package.json` is the one
   place the PLexus pin is written; `npm run pin-plexus` moves it into
-  `plugin/.mcp.json` and the plugin's page.
+  `plugin/.mcp.json`, `plugin/mcp.json` and the plugin's page.
 - The `@evref-bl/pharo-mcp` pin is the MCP release PLexus loads into the
   images it creates. `update-plexus.yml` moves both pins, rebuilds the
   skills, copies the hosts and runs `pin-plexus`.

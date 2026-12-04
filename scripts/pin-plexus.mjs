@@ -4,7 +4,7 @@ import fs from "node:fs";
 // links PLexus's documentation as of that release: every place it is named
 // moves with the pin.
 const plexus = JSON.parse(fs.readFileSync("package.json", "utf8")).devDependencies["@evref-bl/plexus"];
-for (const file of ["plugin/.mcp.json", "plugin/README.md"]) {
+for (const file of ["plugin/.mcp.json", "plugin/mcp.json", "plugin/README.md"]) {
   const text = fs.readFileSync(file, "utf8");
   fs.writeFileSync(
     file,

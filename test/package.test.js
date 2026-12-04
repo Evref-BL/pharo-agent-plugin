@@ -59,6 +59,19 @@ test("runs the PLexus it pins, in the project Claude Code names", () => {
   });
 });
 
+// Hosts that take the plugin as an Agent Plugin read mcp.json, start the
+// server in the plugin's folder and name no project: the server learns it
+// from the host.
+test("runs the PLexus it pins for Agent Plugins hosts, which learns the project from the host", () => {
+  const plexus = readJson("package.json").devDependencies["@evref-bl/plexus"];
+  assert.deepEqual(readJson("plugin/mcp.json"), {
+    $schema: "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+    mcpServers: {
+      pharo: { type: "stdio", command: "npx", args: ["--yes", `@evref-bl/plexus@${plexus}`, "mcp"] },
+    },
+  });
+});
+
 // The release workflow moves stable to a release once its tag exists, so the
 // marketplace never names a tag not made yet, nor serves main.
 test("the Claude Code marketplace installs the plugin's folder from stable", () => {
@@ -96,7 +109,7 @@ test("the plugin's page links PLexus's documentation as of the release it pins",
 // it: it holds only what a host reads.
 test("the plugin's folder holds only what a host reads", () => {
   const entries = fs.readdirSync(path.join(root, "plugin")).filter((name) => name !== ".DS_Store");
-  assert.deepEqual(entries.sort(), [".claude-plugin", ".mcp.json", "README.md", "plugin.json", "skills"]);
+  assert.deepEqual(entries.sort(), [".claude-plugin", ".mcp.json", "README.md", "mcp.json", "plugin.json", "skills"]);
 });
 
 // CI and the release train install from the lock, which the train refreshes
