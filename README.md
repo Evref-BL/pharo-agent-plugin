@@ -65,6 +65,10 @@ npx --yes @evref-bl/pharo-agent@latest report                    # the recent se
 npx --yes @evref-bl/pharo-agent@latest report --session latest   # the last one
 ```
 
+It writes the page in the `pharo-agent-reports` folder of your home folder,
+outside any project, and says where; `--out` names another file, `~` standing
+for your home folder in any shell.
+
 It is [coding-agent-timeline](https://github.com/Evref-BL/coding-agent-timeline#report-a-session)'s
 report, with each call's arguments and answer, and what the tools say of the
 machine: the plugin's and PLexus's versions, the project's images the

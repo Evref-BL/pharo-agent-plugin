@@ -1,3 +1,4 @@
+// @ts-check
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -5,7 +6,9 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { evidence, installedPlugin, plexusPin, runPlexus, whatFailed } from "../src/report.js";
+import { evidence, installedPlugin, plexusPin, reportArguments, reportsFolder, runPlexus, whatFailed } from "../src/report.js";
+
+/** @import { ImageInfo, ImageLogs } from "@evref-bl/plexus" */
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const release = { version: "2.0.0", plexus: "1.9.0" };
@@ -41,11 +44,17 @@ function claudeWithPlugin(directory) {
   return claude;
 }
 
-/** A PLexus that answers from `answers`, by command, and records what it was asked. */
+/**
+ * A PLexus that answers from `answers`, by command, and records what it was
+ * asked. An answer that is a function is given the release and the project.
+ * @param {Record<string, any>} answers
+ * @param {Array<[string, string[]]>} asked
+ * @returns {typeof runPlexus}
+ */
 function plexusAnswering(answers, asked = []) {
   return (version, project, args) => {
     asked.push([version, args]);
-    const answer = typeof answers[args[1]] === "function" ? answers[args[1]](version, project) : answers[args[1]];
+    const answer = typeof answers[args[1]] === "function" ? answers[args[1]]({ version, project }) : answers[args[1]];
     if (answer instanceof Error) {
       throw answer;
     }
@@ -53,8 +62,15 @@ function plexusAnswering(answers, asked = []) {
   };
 }
 
+/**
+ * An image as PLexus lists it, with the fields the report does not read.
+ * @param {Omit<ImageInfo, "path" | "pids">} fields
+ * @returns {ImageInfo}
+ */
+const image = (fields) => ({ path: `/images/${fields.name}/${fields.name}.image`, pids: [], ...fields });
+
 const images = [
-  {
+  image({
     name: "dev",
     state: "running",
     running: true,
@@ -62,16 +78,17 @@ const images = [
     template: "Pharo 14.0 - 64bit (stable)",
     mcp: { source: "pin", version: "4.10.1" },
     lastUsed: "2026-11-03T09:00:00.000Z",
-  },
-  { name: "probe", state: "stopped", running: false, mcp: { source: "script", script: "load.st" }, lastUsed: "2026-11-03T14:10:00.000Z" },
-  { name: "old", state: "stopped", running: false, lastUsed: "2026-10-01T09:00:00.000Z" },
-  { name: "crashed", state: "stopped", running: false, lastUsed: "2026-10-02T09:00:00.000Z" },
+  }),
+  image({ name: "probe", state: "stopped", running: false, mcp: { source: "script", script: "load.st" }, lastUsed: "2026-11-03T14:10:00.000Z" }),
+  image({ name: "old", state: "stopped", running: false, lastUsed: "2026-10-01T09:00:00.000Z" }),
+  image({ name: "crashed", state: "stopped", running: false, lastUsed: "2026-10-02T09:00:00.000Z" }),
   // Started, and used, only after the session.
-  { name: "next", state: "running", running: true, lastUsed: "2026-11-04T09:00:00.000Z" },
-  { name: "later", state: "stopped", running: false, lastUsed: "2026-11-03T15:00:00.000Z" },
+  image({ name: "next", state: "running", running: true, lastUsed: "2026-11-04T09:00:00.000Z" }),
+  image({ name: "later", state: "stopped", running: false, lastUsed: "2026-11-03T15:00:00.000Z" }),
   // Started before the session, called in it, stopped without saving.
-  { name: "called", state: "stopped", running: false, lastUsed: "2026-10-05T09:00:00.000Z" },
+  image({ name: "called", state: "stopped", running: false, lastUsed: "2026-10-05T09:00:00.000Z" }),
 ];
+/** @type {ImageLogs[]} */
 const logs = [
   { name: "dev", debugLog: [], starts: [] },
   { name: "probe", debugLog: [], starts: [] },
@@ -135,6 +152,22 @@ test("the evidence says the versions, the images used while the session ran, and
   ]);
 });
 
+test("an image copied from another says the MCP it kept, by its version when known", (t) => {
+  const directory = temporary(t);
+  const copies = [
+    image({ name: "copy", state: "stopped", running: false, mcp: { source: "image", version: "4.9.0" }, lastUsed: "2026-11-03T14:10:00.000Z" }),
+    image({ name: "older-copy", state: "stopped", running: false, mcp: { source: "image" }, lastUsed: "2026-11-03T14:20:00.000Z" }),
+  ];
+  const answer = evidence({ cwd: directory, ...session }, { release, claudeDir: directory, plexus: plexusAnswering({ list: copies, logs: [] }) });
+  assert.deepEqual(
+    answer.sections.filter((section) => section.title.startsWith("Image ")).map((section) => [section.title, section.facts?.[1]]),
+    [
+      ["Image copy", ["MCP", "4.9.0"]],
+      ["Image older-copy", ["MCP", "kept from the image it was copied from"]],
+    ],
+  );
+});
+
 test("the evidence says what it could not read, and is still given", (t) => {
   const directory = temporary(t);
   const facts = (answer) => Object.fromEntries(answer.sections.map((section) => [section.title, Object.fromEntries(section.facts)]));
@@ -150,7 +183,7 @@ test("the evidence says what it could not read, and is still given", (t) => {
   // A folder deleted since still names the project's images.
   const gone = path.join(directory, "gone");
   const projects = [];
-  const listing = plexusAnswering({ list: (version, project) => (projects.push(project), []), logs: [] });
+  const listing = plexusAnswering({ list: ({ project }) => (projects.push(project), []), logs: [] });
   assert.deepEqual(facts(evidence({ cwd: gone, ...session }, { release, claudeDir, plexus: listing })).Images, {
     "In the project": "0",
     "Used while it ran": "none",
@@ -161,7 +194,7 @@ test("the evidence says what it could not read, and is still given", (t) => {
     "PLexus did not list them": "npm error 404 Not Found",
   });
   // A release npm cannot fetch lists them with the session's PLexus, cached.
-  const offline = (version) => {
+  const offline = ({ version }) => {
     if (version === release.plexus) {
       throw new Error("npm error network request failed");
     }
@@ -279,6 +312,8 @@ test("PLexus runs through npx in the home folder, for the project its variable n
   });
 
   const project = path.join(directory, "gone", "a project's folder");
+  // An argument a shell would read otherwise is never run.
+  assert.throws(() => runPlexus("1.9.0&calc", project, ["image", "list"]), /npx is given "@evref-bl\/plexus@1\.9\.0&calc"/);
   const [{ long, ...answer }] = runPlexus("1.9.0", project, ["image", "list"]);
   // An answer past the default megabyte is read whole.
   assert.equal(long.length, 2 ** 21);
@@ -295,15 +330,83 @@ test("an install record with a date it cannot read is said as it is", (t) => {
   const record = path.join(claude, "plugins", "installed_plugins.json");
   fs.writeFileSync(record, fs.readFileSync(record, "utf8").replace("2026-11-01T08:00:00.000Z", "garbage"));
   const answer = evidence({ cwd: "", ...session }, { release, claudeDir: claude, plexus: plexusAnswering({}) });
-  assert.deepEqual(answer.sections[0].facts[0], ["pharo-agent plugin", "1.8.0, updated garbage"]);
+  assert.deepEqual(answer.sections[0].facts?.[0], ["pharo-agent plugin", "1.8.0, updated garbage"]);
 });
 
 test("pharo-agent report is the timeline's report command, named after the plugin", () => {
   const run = spawnSync(process.execPath, [path.join(root, "src", "cli.js"), "report", "--help"], { encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.stderr, "");
   assert.match(run.stdout, /^usage: pharo-agent report \[--session ID\]/);
   assert.match(run.stdout, /\n {2}--keep PARTS /);
+  assert.match(run.stdout, new RegExp(`\\n\\npharo-agent report writes it in the ${reportsFolder} folder of your home\\n`));
   const wrong = spawnSync(process.execPath, [path.join(root, "src", "cli.js"), "report", "--host", "codex"], { encoding: "utf8" });
   assert.equal(wrong.status, 2);
   assert.match(wrong.stderr, /^pharo-agent report: no option --host; --help says more$/m);
+});
+
+test("a session's page goes in the home folder's reports folder, unless --out names a file, ~ being the home folder", () => {
+  const home = path.join(os.tmpdir(), "home");
+  const reports = path.join(home, reportsFolder);
+  const here = (file) => path.resolve(file);
+  assert.deepEqual(reportArguments(["--session", "latest"], home), { args: ["--session", "latest"], help: false, folder: reports });
+  assert.deepEqual(reportArguments(["--session=ab", "--keep", "fails", "--out", "~/r.html"], home), {
+    args: ["--session=ab", "--keep", "fails", "--out", path.join(home, "r.html")],
+    help: false,
+    folder: undefined,
+  });
+  assert.deepEqual(reportArguments(["--out=~", "--session", "ab", "--evidence", "e.json", "--evidence=~/f.json"], home).args, [
+    `--out=${home}`,
+    "--session",
+    "ab",
+    "--evidence",
+    here("e.json"),
+    `--evidence=${path.join(home, "f.json")}`,
+  ]);
+  // A name that only starts with ~ is a file's in the current folder.
+  assert.deepEqual(reportArguments(["--session", "ab", "--out", "~r.html"], home).args.at(-1), here("~r.html"));
+  // Without a session, the command lists the recent ones, or says what is
+  // missing; asked for help, it writes nothing.
+  assert.equal(reportArguments([], home).folder, undefined);
+  assert.equal(reportArguments(["--session", "ab", "-h"], home).folder, undefined);
+});
+
+test("pharo-agent report writes a session's page in the home folder, not the project", (t) => {
+  const directory = temporary(t);
+  const [home, project, claude] = ["home", "project", "claude"].map((name) => path.join(directory, name));
+  // A session of the fixture's, which names no folder, so PLexus is not run.
+  const id = "aaaa1111-2222-3333-4444-555566667777";
+  const transcripts = path.join(claude, "projects", "-fixture-project");
+  fs.mkdirSync(transcripts, { recursive: true });
+  fs.mkdirSync(project);
+  fs.writeFileSync(
+    path.join(transcripts, `${id}.jsonl`),
+    [
+      { type: "user", uuid: "u1", sessionId: id, timestamp: "2026-11-03T14:00:00.000Z", message: { role: "user", content: "The fixture's prompt" } },
+      {
+        type: "assistant",
+        uuid: "u2",
+        sessionId: id,
+        timestamp: "2026-11-03T14:00:05.000Z",
+        message: { id: "m1", model: "claude-opus-4-5-20251101", role: "assistant", content: [{ type: "text", text: "The fixture's answer" }], usage: { input_tokens: 1, output_tokens: 1 } },
+      },
+    ]
+      .map((line) => JSON.stringify(line))
+      .join("\n"),
+  );
+  const env = {
+    ...process.env,
+    HOME: home,
+    USERPROFILE: home,
+    CLAUDE_CONFIG_DIR: claude,
+    XDG_CONFIG_HOME: path.join(directory, "config"),
+    PLEXUS_HOME: path.join(directory, "plexus"),
+  };
+  const run = spawnSync(process.execPath, [path.join(root, "src", "cli.js"), "report", "--session", "aaaa"], { cwd: project, encoding: "utf8", env });
+  assert.equal(run.status, 0, run.stderr);
+  const page = path.join(home, reportsFolder, "report-aaaa1111.html");
+  assert.ok(fs.existsSync(page), run.stderr);
+  assert.match(run.stderr, /^wrote .*report-aaaa1111\.html /m);
+  assert.doesNotMatch(run.stderr, /Warning/);
+  assert.deepEqual(fs.readdirSync(project), []);
 });

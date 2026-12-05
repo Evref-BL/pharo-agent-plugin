@@ -44,7 +44,7 @@ export const hosts = Object.fromEntries(
 export const anyHost = target(mcpHosts.agents);
 
 /** The record of what an install wrote among the skills, read by the next one. */
-export const recordFile = ".pharo-agent.json";
+const recordFile = ".pharo-agent.json";
 
 /** An install that would change something it should not, said before anything is written. */
 export class Refusal extends Error {}
@@ -101,10 +101,10 @@ export function install({ host, project, release = thisRelease() }) {
     fs.rmSync(destination, { recursive: true, force: true });
     fs.cpSync(path.join(release.skills, name), destination, { recursive: true });
   }
-  fs.writeFileSync(recordPath, `${JSON.stringify({ release: release.version, skills }, null, 2)}\n`);
+  writeWhole(recordPath, `${JSON.stringify({ release: release.version, skills }, null, 2)}\n`);
 
   fs.mkdirSync(path.dirname(config.path), { recursive: true });
-  fs.writeFileSync(config.path, configured);
+  writeWhole(config.path, configured);
 
   return {
     host: target.name,
@@ -116,6 +116,30 @@ export function install({ host, project, release = thisRelease() }) {
     command,
     ...(target.notice ? { notice: target.notice } : {}),
   };
+}
+
+/**
+ * Writes a file whole or not at all: into a file beside it, renamed over it
+ * once written, so that a write that fails partway leaves it as it was. A
+ * link is written through, and the file keeps its permissions.
+ */
+function writeWhole(file, content) {
+  const target = fs.existsSync(file) ? fs.realpathSync(file) : file;
+  const mode = fs.existsSync(target) ? fs.statSync(target).mode & 0o7777 : 0o666;
+  const temporary = `${target}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(temporary, content, { mode });
+    fs.renameSync(temporary, target);
+  } catch (error) {
+    fs.rmSync(temporary, { force: true });
+    throw error;
+  }
+}
+
+/** A file's text without its byte-order mark, with that mark and the line end it uses, to write it back with them. */
+function textParts(text) {
+  const bom = text.startsWith("\uFEFF") ? "\uFEFF" : "";
+  return { bom, eol: text.match(/\r?\n/)?.[0] ?? "\n", body: text.slice(bom.length) };
 }
 
 /** The host's project configuration: the first that exists, else the first it reads. */
@@ -147,7 +171,8 @@ function isSkillName(name) {
   return /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name);
 }
 
-const tableHeader = /^\s*\[\s*([^\[\]]+?)\s*\]\s*(?:#.*)?$/;
+// A table's header, or an array of tables' header: both end the table before them.
+const tableHeader = /^\s*\[\[?\s*([^\[\]]+?)\s*\]\]?\s*(?:#.*)?$/;
 
 /** A TOML table name with its quotes and the spaces around its dots dropped. */
 function tableName(header) {
@@ -162,7 +187,8 @@ function tableName(header) {
  */
 export function codexConfig(text, command, file = ".codex/config.toml") {
   const entry = mcpHosts.codex.local(command);
-  const lines = text === "" ? [] : text.replace(/\r\n/g, "\n").replace(/\n$/, "").split("\n");
+  const { bom, eol, body } = textParts(text);
+  const lines = body === "" ? [] : body.replace(/\r?\n$/, "").split(/\r?\n/);
   const block = codexTable(entry).split("\n");
   const runs = tomlLines(entry, (key) => transportKeys.includes(key));
   const defaults = tomlLines(entry, (key) => !transportKeys.includes(key));
@@ -176,16 +202,12 @@ export function codexConfig(text, command, file = ".codex/config.toml") {
   let table = "";
   let main = false;
   let found = false;
-  let inArray = false;
-  for (const line of lines) {
-    if (inArray) {
-      inArray = !/\]\s*(?:#.*)?$/.test(line);
-      continue;
-    }
+  for (const statement of tomlStatements(lines)) {
+    const [line] = statement;
     const header = line.match(tableHeader);
-    if (header && !line.trimStart().startsWith("[[")) {
+    if (header) {
       table = tableName(header[1]);
-      main = table === "mcp_servers.pharo" && !found;
+      main = !line.trimStart().startsWith("[[") && table === "mcp_servers.pharo" && !found;
       kept.push(line);
       if (main) {
         kept.push(...runs);
@@ -196,7 +218,6 @@ export function codexConfig(text, command, file = ".codex/config.toml") {
     }
     const key = main ? line.match(/^\s*["']?([\w-]+)["']?\s*=/)?.[1] : undefined;
     if (key !== undefined && transportKeys.includes(key)) {
-      inArray = /=\s*\[/.test(line) && !/\]\s*(?:#.*)?$/.test(line);
       continue;
     }
     if (key !== undefined && Object.hasOwn(entry, key)) {
@@ -204,14 +225,14 @@ export function codexConfig(text, command, file = ".codex/config.toml") {
     }
     // A `pharo` server written as dotted keys or an inline table is not one
     // this edits.
-    const dotted = table === "" && /^\s*["']?mcp_servers["']?\s*(\.\s*["']?pharo["']?|=.*\bpharo\b)/.test(line);
+    const dotted = table === "" && /^\s*["']?mcp_servers["']?\s*(\.\s*["']?pharo["']?|=.*\bpharo\b)/.test(statement.join(" "));
     const inTable = table === "mcp_servers" && /^\s*["']?pharo["']?\s*[.=]/.test(line);
     if (dotted || inTable) {
       throw new Refusal(
         `${file} defines the pharo server in a form this does not edit. Replace it with this table, then install again:\n\n${codexTable(entry)}`,
       );
     }
-    kept.push(line);
+    kept.push(...statement);
   }
   if (found) {
     kept.splice(defaultsAt, 0, ...defaults.filter((line) => !defaultsSet.has(line.split(" ")[0])));
@@ -219,7 +240,66 @@ export function codexConfig(text, command, file = ".codex/config.toml") {
     kept.push(...(kept.length > 0 && kept.at(-1).trim() !== "" ? [""] : []), ...block);
   }
   while (kept.length > 0 && kept.at(-1).trim() === "") kept.pop();
-  return `${kept.join("\n")}\n`;
+  return `${bom}${kept.join(eol)}${eol}`;
+}
+
+/**
+ * A TOML file's lines, grouped by what each says: a header; a key with its
+ * value, on as many lines as a multi-line string or array takes; or a line
+ * with neither. A line inside a value is never read as a header or a key.
+ */
+function tomlStatements(lines) {
+  const statements = [];
+  let open = { quotes: "", brackets: 0 };
+  for (const line of lines) {
+    if (open.quotes !== "" || open.brackets > 0) {
+      statements.at(-1).push(line);
+    } else {
+      statements.push([line]);
+      if (/^\s*\[/.test(line)) {
+        continue;
+      }
+    }
+    open = stillOpen(line, open);
+  }
+  return statements;
+}
+
+/**
+ * What is open at the end of a TOML line that starts with `open`: the quotes
+ * of a multi-line string, and how many brackets of arrays and inline tables.
+ */
+function stillOpen(line, { quotes, brackets }) {
+  for (let at = 0; at < line.length; at++) {
+    const char = line[at];
+    if (quotes !== "") {
+      if (quotes === '"""' && char === "\\") {
+        at++;
+      } else if (line.startsWith(quotes, at)) {
+        // Up to two quotes before the closing three are the string's own.
+        let run = 3;
+        while (run < 5 && line[at + run] === char) run++;
+        at += run - 1;
+        quotes = "";
+      }
+    } else if (char === "#") {
+      break;
+    } else if (char === '"' || char === "'") {
+      if (line.startsWith(char.repeat(3), at)) {
+        quotes = char.repeat(3);
+        at += 2;
+      } else {
+        // A one-line string, which ends on its line.
+        at++;
+        while (at < line.length && line[at] !== char) at += char === '"' && line[at] === "\\" ? 2 : 1;
+      }
+    } else if (char === "[" || char === "{") {
+      brackets++;
+    } else if (char === "]" || char === "}") {
+      brackets--;
+    }
+  }
+  return { quotes, brackets };
 }
 
 function codexTable(entry) {
@@ -232,11 +312,6 @@ function tomlLines(entry, chosen) {
   return Object.entries(entry)
     .filter(([key]) => chosen(key))
     .map(([key, item]) => `${key} = ${value(item)}`);
-}
-
-/** OpenCode's configuration with its `pharo` server running `command`; see `jsonConfig`. */
-export function openCodeConfig(text, command, file = "opencode.json") {
-  return jsonConfig(text, mcpHosts.opencode.local(command), file, mcpHosts.opencode.servers);
 }
 
 /** The keys that say how an entry reaches its server, which the release's entry replaces. */
@@ -259,9 +334,10 @@ export function jsonConfig(text, entry, file, servers) {
     new Refusal(
       `${file} ${why}. Add the pharo server to its ${place.path.map((key) => `"${key}"`).join(" ")} yourself:\n\n"pharo": ${JSON.stringify({ ...entry, ...place.keys })}`,
     );
+  const { bom, eol, body } = textParts(text);
   let config;
   try {
-    config = text.trim() === "" ? { ...servers.base } : JSON.parse(text);
+    config = body.trim() === "" ? { ...servers.base } : JSON.parse(body);
   } catch {
     throw byHand("is not plain JSON, which this edits");
   }
@@ -290,7 +366,8 @@ export function jsonConfig(text, entry, file, servers) {
   );
   const listed = valueAt(config, place.path) ?? {};
   config = withValueAt(config, place.path, { ...listed, pharo: { ...entry, ...kept, ...place.keys } });
-  return `${JSON.stringify(config, null, indentation(text))}\n`;
+  // JSON writes a line end inside a string as \n, so each one it writes ends a line.
+  return `${bom}${JSON.stringify(config, null, indentation(body)).replaceAll("\n", eol)}${eol}`;
 }
 
 function isObject(value) {

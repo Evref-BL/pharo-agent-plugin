@@ -97,11 +97,15 @@ report. It is private: it stays on the user's machine, and goes only to a
 maintainer who asks for it, by the means they give. Never attach it to an
 issue, link it or upload it anywhere.
 
-Build it outside the project, so that it is never committed:
+Build it with:
 
 ```sh
-npx --yes @evref-bl/pharo-agent@latest report --session latest --keep details,fails --out ~/pharo-agent-report.html
+npx --yes @evref-bl/pharo-agent@latest report --session latest --keep details,fails
 ```
+
+It writes the page in the `pharo-agent-reports` folder of the user's home
+folder, outside the project, so that it is never committed, and its last line
+says where.
 
 It holds the calls, their tools, times and failures, what the tools say of
 the machine, and the parts `--keep` names: `details,fails` leaves out the

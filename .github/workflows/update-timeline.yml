@@ -1,0 +1,91 @@
+name: Apply coding-agent-timeline release
+
+# report is the timeline's: it reads the session and blanks what the page
+# holds, so the timeline's fixes reach users only through this pin. Its
+# releases send no event here: this looks for a later one every day, and on
+# demand, and proposes it; GitHub merges the proposal once the required checks
+# pass, which include the type check of what report reads.
+
+on:
+  schedule:
+    - cron: "41 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app-token
+        with:
+          client-id: ${{ vars.AUTOMATION_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AUTOMATION_APP_PRIVATE_KEY }}
+          owner: Evref-BL
+          repositories: pharo-agent-plugin
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.15.0
+
+      # Only a later release moves the pin. The registry may list a version
+      # before it serves it; the install then fails, and the next run takes it.
+      - name: Prepare the update
+        id: update
+        run: |
+          current="$(node -p 'require("./package.json").dependencies["@evref-bl/coding-agent-timeline"]')"
+          latest="$(npm view @evref-bl/coding-agent-timeline version)"
+          [[ "$latest" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$latest" == "$current" || "$(printf '%s\n%s\n' "$current" "$latest" | sort -V | tail -n 1)" != "$latest" ]]; then
+            exit 0
+          fi
+          npm install --save-exact --ignore-scripts "@evref-bl/coding-agent-timeline@${latest}"
+          npm run check
+          npm test
+          echo "version=$latest" >> "$GITHUB_OUTPUT"
+          echo "needed=true" >> "$GITHUB_OUTPUT"
+
+      # The bot's name follows the app's, so it is read here rather than
+      # written: renaming the app renames the commits it makes.
+      - name: Name the app's bot
+        id: bot
+        if: steps.update.outputs.needed == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          SLUG: ${{ steps.app-token.outputs.app-slug }}
+        run: |
+          id="$(gh api "users/${SLUG}%5Bbot%5D" --jq .id)"
+          echo "identity=${SLUG}[bot] <${id}+${SLUG}[bot]@users.noreply.github.com>" >> "$GITHUB_OUTPUT"
+
+      - name: Create update pull request
+        id: proposal
+        if: steps.update.outputs.needed == 'true'
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          # The bot as author and committer both: left unset, the committer is
+          # github-actions[bot] and the author whoever started the run.
+          author: ${{ steps.bot.outputs.identity }}
+          committer: ${{ steps.bot.outputs.identity }}
+          branch: automation/update-timeline-v${{ steps.update.outputs.version }}
+          delete-branch: true
+          commit-message: "chore: pin coding-agent-timeline v${{ steps.update.outputs.version }}"
+          title: "chore: pin coding-agent-timeline v${{ steps.update.outputs.version }}"
+          body: |
+            Automated update for the published coding-agent-timeline release.
+
+            This only moves the pin. Releasing it is a separate version bump.
+
+      - name: Merge once the required checks pass
+        if: steps.proposal.outputs.pull-request-number != ''
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          PR_NUMBER: ${{ steps.proposal.outputs.pull-request-number }}
+        run: gh pr merge "$PR_NUMBER" --auto --squash
