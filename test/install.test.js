@@ -178,6 +178,64 @@ test("a write that fails partway leaves the file as it was", (t) => {
   assert.deepEqual(fs.readdirSync(project).sort(), [".agents", ".mcp.json"]);
 });
 
+/** Makes a symbolic link, or skips the test where the system lets no user make one. */
+function symlinkOrSkip(t, target, link) {
+  try {
+    fs.symlinkSync(target, link);
+    return true;
+  } catch (error) {
+    if (error.code !== "EPERM") throw error;
+    t.skip("this system lets no user make a symbolic link");
+    return false;
+  }
+}
+
+test("a server file that is a link is written through it, made where it names none yet", (t) => {
+  const project = temporaryProject(t);
+  const shared = path.join(project, "shared");
+  fs.mkdirSync(shared);
+  fs.writeFileSync(path.join(shared, "mcp.json"), '{"mcpServers": {}}\n');
+  if (!symlinkOrSkip(t, path.join("shared", "mcp.json"), path.join(project, ".mcp.json"))) return;
+  install({ project });
+  assert.ok(fs.lstatSync(path.join(project, ".mcp.json")).isSymbolicLink());
+  assert.ok(JSON.parse(read(shared, "mcp.json")).mcpServers.pharo);
+
+  // A link to a file not made yet makes it, and stays a link.
+  const dangling = temporaryProject(t);
+  fs.mkdirSync(path.join(dangling, "shared"));
+  symlinkOrSkip(t, path.join("shared", "mcp.json"), path.join(dangling, ".mcp.json"));
+  install({ project: dangling });
+  assert.ok(fs.lstatSync(path.join(dangling, ".mcp.json")).isSymbolicLink());
+  assert.ok(JSON.parse(read(dangling, "shared/mcp.json")).mcpServers.pharo);
+});
+
+test("a server file keeps its permissions, and its other names their content", (t) => {
+  const project = temporaryProject(t);
+  const config = path.join(project, ".mcp.json");
+  fs.writeFileSync(config, "{}\n");
+  fs.linkSync(config, path.join(project, "also.json"));
+  if (process.platform !== "win32") fs.chmodSync(config, 0o664);
+  install({ project });
+  assert.ok(JSON.parse(read(project, "also.json")).mcpServers.pharo);
+  if (process.platform !== "win32") assert.equal(fs.statSync(config).mode & 0o777, 0o664);
+});
+
+test("a server file that cannot be written is refused, and nothing is written", (t) => {
+  if (process.getuid?.() === 0) return t.skip("root writes any file");
+  const project = temporaryProject(t);
+  const config = path.join(project, ".mcp.json");
+  fs.writeFileSync(config, "{}\n");
+  fs.chmodSync(config, 0o444);
+  try {
+    assert.throws(() => install({ project }), (error) => error instanceof Refusal && /^\.mcp\.json cannot be written/.test(error.message));
+    assert.deepEqual(fs.readdirSync(project), [".mcp.json"]);
+    assert.equal(read(project, ".mcp.json"), "{}\n");
+  } finally {
+    // Windows deletes no read-only file.
+    fs.chmodSync(config, 0o644);
+  }
+});
+
 test("OpenCode gets the pharo server under mcp.servers, every other key kept", () => {
   assert.deepEqual(JSON.parse(openCodeConfig("", command)), {
     $schema: "https://opencode.ai/config.json",

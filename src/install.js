@@ -121,18 +121,52 @@ export function install({ host, project, release = thisRelease() }) {
 /**
  * Writes a file whole or not at all: into a file beside it, renamed over it
  * once written, so that a write that fails partway leaves it as it was. A
- * link is written through, and the file keeps its permissions.
+ * link is written through, to the file it names, made if it is not yet, and
+ * the file keeps its permissions. A file with other names is written in
+ * place: a new file would part it from them.
  */
 function writeWhole(file, content) {
-  const target = fs.existsSync(file) ? fs.realpathSync(file) : file;
-  const mode = fs.existsSync(target) ? fs.statSync(target).mode & 0o7777 : 0o666;
+  const target = linkedFile(file);
+  const before = fs.statSync(target, { throwIfNoEntry: false });
+  if (before && before.nlink > 1) {
+    fs.writeFileSync(target, content);
+    return;
+  }
   const temporary = `${target}.${process.pid}.tmp`;
   try {
-    fs.writeFileSync(temporary, content, { mode });
+    fs.writeFileSync(temporary, content);
+    if (before) {
+      fs.chmodSync(temporary, before.mode & 0o7777);
+    }
     fs.renameSync(temporary, target);
   } catch (error) {
     fs.rmSync(temporary, { force: true });
     throw error;
+  }
+}
+
+/** The file a write to `file` changes: the one its links end at, which may not exist yet. */
+function linkedFile(file) {
+  try {
+    return fs.realpathSync(file);
+  } catch (error) {
+    if (error.code !== "ENOENT") {
+      throw error;
+    }
+    const link = fs.lstatSync(file, { throwIfNoEntry: false });
+    return link?.isSymbolicLink() ? linkedFile(path.resolve(path.dirname(file), fs.readlinkSync(file))) : file;
+  }
+}
+
+/** Refuses, before anything is written, a file that exists and cannot be written. */
+function checkWritable(file, shown) {
+  if (!fs.existsSync(file)) {
+    return;
+  }
+  try {
+    fs.accessSync(file, fs.constants.W_OK);
+  } catch {
+    throw new Refusal(`${shown} cannot be written: make it writable, then install again.`);
   }
 }
 
@@ -146,6 +180,7 @@ function textParts(text) {
 function configFile(project, target) {
   const relative = target.configs.find((name) => fs.existsSync(path.join(project, name))) ?? target.configs[0];
   const file = path.join(project, relative);
+  checkWritable(file, relative);
   return { relative, path: file, text: fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "" };
 }
 
@@ -153,6 +188,7 @@ function readRecord(file, shown) {
   if (!fs.existsSync(file)) {
     return { skills: [] };
   }
+  checkWritable(file, shown);
   try {
     const record = JSON.parse(fs.readFileSync(file, "utf8"));
     if (Array.isArray(record.skills) && record.skills.every((name) => typeof name === "string")) {

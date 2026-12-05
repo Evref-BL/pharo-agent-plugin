@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import zlib from "node:zlib";
 import { evidence, installedPlugin, plexusPin, reportArguments, reportsFolder, runPlexus, whatFailed } from "../src/report.js";
 
 /** @import { ImageInfo, ImageLogs } from "@evref-bl/plexus" */
@@ -281,21 +282,29 @@ test("a command that answered nothing is said by its error, not Node's version",
   assert.equal(whatFailed("", 3), "exit status 3");
 });
 
-test("PLexus runs through npx in the home folder, for the project its variable names", (t) => {
-  const directory = temporary(t);
-  // An npx that answers what it was given.
+/** The name the environment gives PATH, which Windows writes Path. */
+const pathName = Object.keys(process.env).find((name) => name.toUpperCase() === "PATH") ?? "PATH";
+
+/** A folder holding an npx that runs `script`, a Node script, with the arguments it is given. */
+function fakeNpx(directory, script) {
   const bin = path.join(directory, "bin");
   fs.mkdirSync(bin);
-  fs.writeFileSync(
-    path.join(bin, "npx.js"),
-    "console.log(JSON.stringify([{ args: process.argv.slice(2), project: process.env.PHARO_AGENT_REPORT_PROJECT, cwd: process.cwd(), npmPackage: process.env.npm_config_package, scope: process.env.PLEXUS_SCOPE, long: 'x'.repeat(2 ** 21) }]));\n",
-  );
+  fs.writeFileSync(path.join(bin, "npx.js"), script);
   if (process.platform === "win32") {
     fs.writeFileSync(path.join(bin, "npx.cmd"), `@"${process.execPath}" "%~dp0npx.js" %*\r\n`);
   } else {
     fs.writeFileSync(path.join(bin, "npx"), `#!/bin/sh\nexec "${process.execPath}" "$(dirname "$0")/npx.js" "$@"\n`, { mode: 0o755 });
   }
-  const pathName = Object.keys(process.env).find((name) => name.toUpperCase() === "PATH") ?? "PATH";
+  return bin;
+}
+
+test("PLexus runs through npx in the home folder, for the project its variable names", (t) => {
+  const directory = temporary(t);
+  // An npx that answers what it was given.
+  const bin = fakeNpx(
+    directory,
+    "console.log(JSON.stringify([{ args: process.argv.slice(2), project: process.env.PHARO_AGENT_REPORT_PROJECT, cwd: process.cwd(), npmPackage: process.env.npm_config_package, scope: process.env.PLEXUS_SCOPE, long: 'x'.repeat(2 ** 21) }]));\n",
+  );
   const saved = { [pathName]: process.env[pathName], npm_config_package: process.env.npm_config_package, PLEXUS_SCOPE: process.env.PLEXUS_SCOPE };
   process.env[pathName] = bin + path.delimiter + saved[pathName];
   // What npx, and a shell set for PLexus, would pass down.
@@ -371,42 +380,111 @@ test("a session's page goes in the home folder's reports folder, unless --out na
   assert.equal(reportArguments(["--session", "ab", "-h"], home).folder, undefined);
 });
 
-test("pharo-agent report writes a session's page in the home folder, not the project", (t) => {
-  const directory = temporary(t);
-  const [home, project, claude] = ["home", "project", "claude"].map((name) => path.join(directory, name));
-  // A session of the fixture's, which names no folder, so PLexus is not run.
-  const id = "aaaa1111-2222-3333-4444-555566667777";
+const sessionId = "aaaa1111-2222-3333-4444-555566667777";
+
+/**
+ * Claude Code's folder holding one session of the fixture's, in `cwd` when
+ * it names one, from 14:00 on 3 November 2026: a prompt, then `calls`, each
+ * a tool's name and arguments, answered, then an answer.
+ * @param {string} directory
+ * @param {{ cwd?: string, calls?: Array<[string, object]> }} [session]
+ */
+function claudeWithSession(directory, { cwd, calls = [] } = {}) {
+  const claude = path.join(directory, "claude");
   const transcripts = path.join(claude, "projects", "-fixture-project");
   fs.mkdirSync(transcripts, { recursive: true });
+  let second = 0;
+  const record = (type, message) => ({
+    type,
+    uuid: `u${second}`,
+    sessionId,
+    ...(cwd ? { cwd } : {}),
+    timestamp: new Date(Date.parse("2026-11-03T14:00:00.000Z") + 1000 * second++).toISOString(),
+    message,
+  });
+  const assistant = (content) => ({ id: `m${second}`, model: "claude-opus-4-5-20251101", role: "assistant", content, usage: { input_tokens: 1, output_tokens: 1 } });
+  const records = [
+    record("user", { role: "user", content: "The fixture's prompt" }),
+    ...calls.flatMap(([name, input], index) => [
+      record("assistant", assistant([{ type: "tool_use", id: `toolu_${index}`, name, input }])),
+      record("user", { role: "user", content: [{ type: "tool_result", tool_use_id: `toolu_${index}`, content: "2" }] }),
+    ]),
+    record("assistant", assistant([{ type: "text", text: "The fixture's answer" }])),
+  ];
+  fs.writeFileSync(path.join(transcripts, `${sessionId}.jsonl`), records.map((line) => JSON.stringify(line)).join("\n"));
+  return claude;
+}
+
+/** `pharo-agent report` run in `cwd`, with a home folder and Claude Code's folder of the test's, and PLexus's settings apart from the user's. */
+function reportIn(directory, cwd, args, env = {}) {
+  return spawnSync(process.execPath, [path.join(root, "src", "cli.js"), "report", ...args], {
+    cwd,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      HOME: path.join(directory, "home"),
+      USERPROFILE: path.join(directory, "home"),
+      CLAUDE_CONFIG_DIR: path.join(directory, "claude"),
+      XDG_CONFIG_HOME: path.join(directory, "config"),
+      PLEXUS_HOME: path.join(directory, "plexus"),
+      ...env,
+    },
+  });
+}
+
+/** The data a report's page holds, packed in it. */
+function pageData(page) {
+  const packed = fs.readFileSync(page, "utf8").split('<script type="text/plain" id="data">')[1];
+  return JSON.parse(zlib.gunzipSync(Buffer.from(packed.slice(0, packed.indexOf("</script>")), "base64")).toString("utf8"));
+}
+
+test("pharo-agent report writes a session's page in the home folder, not the project", (t) => {
+  const directory = temporary(t);
+  const project = path.join(directory, "project");
   fs.mkdirSync(project);
-  fs.writeFileSync(
-    path.join(transcripts, `${id}.jsonl`),
-    [
-      { type: "user", uuid: "u1", sessionId: id, timestamp: "2026-11-03T14:00:00.000Z", message: { role: "user", content: "The fixture's prompt" } },
-      {
-        type: "assistant",
-        uuid: "u2",
-        sessionId: id,
-        timestamp: "2026-11-03T14:00:05.000Z",
-        message: { id: "m1", model: "claude-opus-4-5-20251101", role: "assistant", content: [{ type: "text", text: "The fixture's answer" }], usage: { input_tokens: 1, output_tokens: 1 } },
-      },
-    ]
-      .map((line) => JSON.stringify(line))
-      .join("\n"),
-  );
-  const env = {
-    ...process.env,
-    HOME: home,
-    USERPROFILE: home,
-    CLAUDE_CONFIG_DIR: claude,
-    XDG_CONFIG_HOME: path.join(directory, "config"),
-    PLEXUS_HOME: path.join(directory, "plexus"),
-  };
-  const run = spawnSync(process.execPath, [path.join(root, "src", "cli.js"), "report", "--session", "aaaa"], { cwd: project, encoding: "utf8", env });
+  // A session that names no folder, so PLexus is not run.
+  const claude = claudeWithSession(directory);
+  // Claude Code's folder named from where the command runs.
+  const run = reportIn(directory, project, ["--session", "aaaa"], { CLAUDE_CONFIG_DIR: path.relative(project, claude) });
   assert.equal(run.status, 0, run.stderr);
-  const page = path.join(home, reportsFolder, "report-aaaa1111.html");
+  const page = path.join(directory, "home", reportsFolder, "report-aaaa1111.html");
   assert.ok(fs.existsSync(page), run.stderr);
   assert.match(run.stderr, /^wrote .*report-aaaa1111\.html /m);
   assert.doesNotMatch(run.stderr, /Warning/);
   assert.deepEqual(fs.readdirSync(project), []);
+});
+
+test("pharo-agent report says where it cannot write the page, and what to do", (t) => {
+  const directory = temporary(t);
+  claudeWithSession(directory);
+  // A home folder that is a file holds no folder.
+  fs.writeFileSync(path.join(directory, "home"), "");
+  const run = reportIn(directory, directory, ["--session", "aaaa"]);
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /^pharo-agent report: cannot write the page in .*pharo-agent-reports: .*; --out names another file\n$/);
+});
+
+test("pharo-agent report holds what PLexus says of the images the session called", (t) => {
+  const directory = temporary(t);
+  const project = path.join(directory, "project");
+  fs.mkdirSync(project);
+  claudeWithSession(directory, { cwd: project, calls: [["mcp__plugin_pharo-agent_pharo__evaluate", { image: "copy", code: "1 + 1" }]] });
+  // Used long before the session, and called in it.
+  const listed = [image({ name: "copy", state: "stopped", running: false, mcp: { source: "image", version: "4.9.0" }, lastUsed: "2026-10-01T09:00:00.000Z" })];
+  const bin = fakeNpx(
+    directory,
+    `console.log(JSON.stringify(process.argv.includes("logs") ? [] : process.env.PHARO_AGENT_REPORT_PROJECT === ${JSON.stringify(project)} ? ${JSON.stringify(listed)} : []));\n`,
+  );
+  const run = reportIn(directory, project, ["--session", "aaaa"], { [pathName]: bin + path.delimiter + process.env[pathName] });
+  assert.equal(run.status, 0, run.stderr);
+  const sections = pageData(path.join(directory, "home", reportsFolder, "report-aaaa1111.html")).evidence;
+  assert.deepEqual(sections.find((section) => section.title === "Images")?.facts.slice(0, 2), [
+    ["In the project", "1"],
+    ["Used while it ran", "copy"],
+  ]);
+  assert.deepEqual(sections.find((section) => section.title === "Image copy")?.facts, [
+    ["State", "stopped"],
+    ["MCP", "4.9.0"],
+    ["Last used", "2026-10-01 09:00 UTC"],
+  ]);
 });

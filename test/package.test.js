@@ -96,6 +96,17 @@ test("the Codex marketplace exposes the plugin's folder", () => {
   assert.equal(plugin.source, "./plugin");
 });
 
+// A repository that keeps merged branches keeps every proposal's unless the
+// merge deletes it, and a proposal per release would leave a failed one open
+// beside the next, both moving the same pin.
+test("the timeline's pin moves on one branch, which the merge deletes", () => {
+  const workflow = fs.readFileSync(path.join(root, ".github/workflows/update-timeline.yml"), "utf8");
+  assert.deepEqual([...workflow.matchAll(/^\s+branch: (.*)$/gm)].map((match) => match[1]), ["automation/update-timeline"]);
+  assert.match(workflow, /^\s+delete-branch: true$/m);
+  assert.match(workflow, /gh pr merge "\$PR_NUMBER" --squash --delete-branch/);
+  assert.doesNotMatch(workflow, /--auto\b/);
+});
+
 test("feedback skill names the release it ships with", () => {
   const packageJson = readJson("package.json");
   const skill = fs.readFileSync(path.join(root, "plugin/skills/pharo-feedback/SKILL.md"), "utf8");

@@ -42,9 +42,21 @@ export async function runReport(argv) {
   if (folder === undefined) {
     return run();
   }
-  fs.mkdirSync(folder, { recursive: true });
+  // The timeline writes the page in the current folder, so the command moves
+  // to the reports folder until the timeline takes it as an option
+  // (Evref-BL/coding-agent-timeline#29). Claude Code's folder, where the
+  // timeline finds the session, is named from where the command ran.
+  if (process.env.CLAUDE_CONFIG_DIR) {
+    process.env.CLAUDE_CONFIG_DIR = path.resolve(process.env.CLAUDE_CONFIG_DIR);
+  }
   const here = process.cwd();
-  process.chdir(folder);
+  try {
+    fs.mkdirSync(folder, { recursive: true });
+    process.chdir(folder);
+  } catch (error) {
+    process.stderr.write(`${command}: cannot write the page in ${folder}: ${error.message}; --out names another file\n`);
+    return 1;
+  }
   try {
     return await run();
   } finally {
