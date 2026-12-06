@@ -23,13 +23,12 @@ const after = 300;
 
 /**
  * Runs the report command; answers its exit status. The page goes in the
- * reports folder unless --out names a file, which the timeline writes in the
- * current folder.
+ * reports folder unless --out names a file.
  * @param {string[]} argv
  */
 export async function runReport(argv) {
   const { args, folder, help } = reportArguments(argv, os.homedir());
-  const run = () => report(args, { command, plugins: ["pharo"], evidence: (range) => evidence(range) });
+  const run = () => report(args, { command, plugins: ["pharo"], evidence: (range) => evidence(range), folder });
   if (help) {
     const status = await run();
     if (status === 0) {
@@ -39,29 +38,16 @@ export async function runReport(argv) {
     }
     return status;
   }
-  if (folder === undefined) {
-    return run();
+  if (folder !== undefined) {
+    // Made here, as the timeline would, to say what to do when it cannot be.
+    try {
+      fs.mkdirSync(folder, { recursive: true });
+    } catch (error) {
+      process.stderr.write(`${command}: cannot write the page in ${folder}: ${error.message}; --out names another file\n`);
+      return 1;
+    }
   }
-  // The timeline writes the page in the current folder, so the command moves
-  // to the reports folder until the timeline takes it as an option
-  // (Evref-BL/coding-agent-timeline#29). Claude Code's folder, where the
-  // timeline finds the session, is named from where the command ran.
-  if (process.env.CLAUDE_CONFIG_DIR) {
-    process.env.CLAUDE_CONFIG_DIR = path.resolve(process.env.CLAUDE_CONFIG_DIR);
-  }
-  const here = process.cwd();
-  try {
-    fs.mkdirSync(folder, { recursive: true });
-    process.chdir(folder);
-  } catch (error) {
-    process.stderr.write(`${command}: cannot write the page in ${folder}: ${error.message}; --out names another file\n`);
-    return 1;
-  }
-  try {
-    return await run();
-  } finally {
-    process.chdir(here);
-  }
+  return run();
 }
 
 /** The timeline's options that take a value, which would otherwise be read as arguments. */

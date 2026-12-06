@@ -5,15 +5,23 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { copiedHosts, pinnedHosts } from "../scripts/copy-hosts.mjs";
-import { hosts as mcpHosts } from "../src/hosts.js";
-import { codexConfig, hosts, install, jsonConfig, Refusal, serverCommand, thisRelease } from "../src/install.js";
+import { copies } from "../scripts/copy-hosts.mjs";
+import { hosts, install, Refusal, serverCommand, thisRelease } from "../src/install.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const command = serverCommand("9.9.9");
+/** This release, running a PLexus of its own. */
+const release = { ...thisRelease(), plexus: "9.9.9" };
+const command = serverCommand(release.plexus);
+/** Where a pharo server over HTTP listened, as entries written by hand name it. */
+const url = "http://127.0.0.1:4000";
 
-/** OpenCode's configuration with its pharo server running `command`, as an install writes it. */
-const openCodeConfig = (text, command) => jsonConfig(text, mcpHosts.opencode.local(command), "opencode.json", mcpHosts.opencode.servers);
+/** The table an install writes for Codex. */
+const codexTable = `[mcp_servers.pharo]
+command = "npx"
+args = ["--yes", "@evref-bl/plexus@9.9.9", "mcp", "--project", "."]
+startup_timeout_sec = 60
+tool_timeout_sec = 1800
+`;
 
 function temporaryProject(t) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "pharo-agent-install-"));
@@ -25,8 +33,16 @@ function read(directory, file) {
   return fs.readFileSync(path.join(directory, file), "utf8");
 }
 
-test("the hosts are the pinned pharo-mcp's, as npm run hosts copies them", () => {
-  assert.equal(read(root, path.relative(root, copiedHosts)), fs.readFileSync(pinnedHosts, "utf8"), "run npm run hosts and commit what it writes");
+function write(directory, file, text) {
+  fs.mkdirSync(path.dirname(path.join(directory, file)), { recursive: true });
+  fs.writeFileSync(path.join(directory, file), text);
+}
+
+test("the hosts and the server entry's editor are the pinned pharo-mcp's, as npm run hosts copies them", () => {
+  assert.deepEqual(copies.map(({ copied }) => path.relative(root, copied)).sort(), [path.join("src", "host-config.js"), path.join("src", "hosts.js")]);
+  for (const { pinned, copied } of copies) {
+    assert.equal(read(root, path.relative(root, copied)), fs.readFileSync(pinned, "utf8"), "run npm run hosts and commit what it writes");
+  }
 });
 
 test("the server entry runs the PLexus the release pins, in the project", () => {
@@ -35,128 +51,79 @@ test("the server entry runs the PLexus the release pins, in the project", () => 
   assert.deepEqual(serverCommand(release.plexus), ["npx", "--yes", `@evref-bl/plexus@${release.plexus}`, "mcp", "--project", "."]);
 });
 
-test("Codex gets a pharo table, after what the file already holds, waiting as long as Claude Code", () => {
-  const table =
-    '[mcp_servers.pharo]\ncommand = "npx"\nargs = ["--yes", "@evref-bl/plexus@9.9.9", "mcp", "--project", "."]\nstartup_timeout_sec = 60\ntool_timeout_sec = 1800\n';
-  assert.equal(codexConfig("", command), table);
-  assert.equal(codexConfig('model = "o3"\n\n[mcp_servers.other]\ncommand = "x"\n', command), `model = "o3"\n\n[mcp_servers.other]\ncommand = "x"\n\n${table}`);
+test("Codex gets a pharo table, after what the file already holds, waiting as long as Claude Code", (t) => {
+  const fresh = temporaryProject(t);
+  install({ host: "codex", project: fresh, release });
+  assert.equal(read(fresh, ".codex/config.toml"), codexTable);
+
+  const project = temporaryProject(t);
+  write(project, ".codex/config.toml", 'model = "o3"\n\n[mcp_servers.other]\ncommand = "x"\n');
+  install({ host: "codex", project, release });
+  assert.equal(read(project, ".codex/config.toml"), `model = "o3"\n\n[mcp_servers.other]\ncommand = "x"\n\n${codexTable}`);
 });
 
-test("Codex's pharo table gets the release's command where it was, its other settings and waits kept", () => {
-  const before = [
-    'model = "o3"',
+test("Codex's pharo server over HTTP becomes the release's command, every other line kept", (t) => {
+  const project = temporaryProject(t);
+  const notes = ["# The project's Codex", 'developer_instructions = """', "[mcp_servers.pharo]", 'url = "quoted"', '"""'];
+  const rest = ["", "[mcp_servers.other]", 'command = "x"', ""];
+  write(
+    project,
+    ".codex/config.toml",
+    [...notes, "", "[mcp_servers.pharo]", `url = "${url}"`, "tool_timeout_sec = 99 # tests run long", 'bearer_token_env_var = "T"', ...rest].join("\n"),
+  );
+  install({ host: "codex", project, release });
+  // The keys only HTTP takes go, as Codex refuses them beside a command; the
+  // wait the table set stays, and the one it did not is added.
+  const after = [
+    ...notes,
     "",
-    '[mcp_servers."pharo"]',
-    'command = "old"',
-    "args = [",
-    '  "mcp",',
-    "]",
-    "startup_timeout_sec = 120",
-    "",
-    "[profiles.fast]",
-    'model = "o4"',
-    "",
-    "[mcp_servers.pharo.env]",
-    'PLEXUS_HOME = "/elsewhere"',
-    "",
+    "[mcp_servers.pharo]",
+    'command = "npx"',
+    'args = ["--yes", "@evref-bl/plexus@9.9.9", "mcp", "--project", "."]',
+    "startup_timeout_sec = 60",
+    "tool_timeout_sec = 99 # tests run long",
+    ...rest,
   ].join("\n");
-  const after = codexConfig(before, command);
+  assert.equal(read(project, ".codex/config.toml"), after);
+
+  install({ host: "codex", project, release });
+  assert.equal(read(project, ".codex/config.toml"), after);
+});
+
+test("Codex's pharo server of an earlier release runs this one's PLexus, its env and waits kept", (t) => {
+  const project = temporaryProject(t);
+  const env = ["", "[mcp_servers.pharo.env]", 'PLEXUS_HOME = "/elsewhere"', ""];
+  write(
+    project,
+    ".codex/config.toml",
+    ['[mcp_servers."pharo"]', 'command = "npx"', "args = [", '  "--yes", "@evref-bl/plexus@1.0.0", "mcp",', "]", "startup_timeout_sec = 120", ...env].join("\n"),
+  );
+  install({ host: "codex", project, release });
   assert.equal(
-    after,
+    read(project, ".codex/config.toml"),
     [
-      'model = "o3"',
-      "",
       '[mcp_servers."pharo"]',
       'command = "npx"',
       'args = ["--yes", "@evref-bl/plexus@9.9.9", "mcp", "--project", "."]',
       "tool_timeout_sec = 1800",
       "startup_timeout_sec = 120",
-      "",
-      "[profiles.fast]",
-      'model = "o4"',
-      "",
-      "[mcp_servers.pharo.env]",
-      'PLEXUS_HOME = "/elsewhere"',
-      "",
-    ].join("\n"),
-  );
-  assert.equal(codexConfig(after, command), after);
-});
-
-test("Codex's pharo table ends at an array of tables, which keeps its keys", () => {
-  const before = ['[mcp_servers.pharo]', 'command = "old"', "", "[[hooks.session_start]]", 'command = "echo hi"', ""].join("\n");
-  assert.equal(
-    codexConfig(before, command),
-    [
-      "[mcp_servers.pharo]",
-      'command = "npx"',
-      'args = ["--yes", "@evref-bl/plexus@9.9.9", "mcp", "--project", "."]',
-      "startup_timeout_sec = 60",
-      "tool_timeout_sec = 1800",
-      "",
-      "[[hooks.session_start]]",
-      'command = "echo hi"',
-      "",
+      ...env,
     ].join("\n"),
   );
 });
 
-test("Codex's multi-line strings are values, never a table or a key", () => {
-  const notes = ['notes = """', "[mcp_servers.pharo]", 'command = "quoted"', '"""', "rules = '''", 'args = ["x"]', "'''"];
-  const before = [
-    ...notes,
-    "",
-    "[mcp_servers.pharo]",
-    'command = """',
-    "old",
-    '"""',
-    'args = [ # the old ones',
-    '  "mcp", "]",',
-    "]",
-    'description = "a \\"quoted\\" [name]"',
-    "",
-  ].join("\n");
-  assert.equal(
-    codexConfig(before, command),
-    [
-      ...notes,
-      "",
-      "[mcp_servers.pharo]",
-      'command = "npx"',
-      'args = ["--yes", "@evref-bl/plexus@9.9.9", "mcp", "--project", "."]',
-      "startup_timeout_sec = 60",
-      "tool_timeout_sec = 1800",
-      'description = "a \\"quoted\\" [name]"',
-      "",
-    ].join("\n"),
-  );
-  // A table named only in a string is added.
-  assert.match(codexConfig(notes.join("\n"), command), /'''\n\n\[mcp_servers\.pharo\]\ncommand = "npx"\n/);
-});
-
-test("Codex's pharo server in another form is left to the user", () => {
-  for (const text of [
-    'mcp_servers.pharo.command = "x"\n',
-    'mcp_servers = { pharo = { command = "x" } }\n',
-    'mcp_servers = {\n  pharo = { command = "x" },\n}\n',
-    '[mcp_servers]\npharo = { command = "x" }\n',
-  ]) {
-    assert.throws(() => codexConfig(text, command), Refusal, text);
-  }
-});
-
-test("a file written with a byte-order mark or CRLF line ends keeps them", () => {
-  const json = '﻿{\r\n  "mcpServers": {\r\n    "other": { "command": "other" }\r\n  }\r\n}\r\n';
-  const edited = jsonConfig(json, mcpHosts.agents.local(command), ".mcp.json", mcpHosts.agents.servers);
+test("a file written with a byte-order mark or CRLF line ends keeps them", (t) => {
+  const project = temporaryProject(t);
+  write(project, ".mcp.json", '﻿{\r\n  "mcpServers": {\r\n    "other": { "command": "other" }\r\n  }\r\n}\r\n');
+  install({ project, release });
+  const edited = read(project, ".mcp.json");
   assert.ok(edited.startsWith('﻿{\r\n  "mcpServers": {\r\n'), edited);
   assert.doesNotMatch(edited, /[^\r]\n/);
   assert.deepEqual(Object.keys(JSON.parse(edited.slice(1)).mcpServers), ["other", "pharo"]);
 
-  const toml = '﻿model = "o3"\r\n\r\n[mcp_servers.pharo]\r\ncommand = "old"\r\n';
-  assert.equal(
-    codexConfig(toml, command),
-    `﻿model = "o3"\r\n\r\n[mcp_servers.pharo]\r\ncommand = "npx"\r\nargs = ["--yes", "@evref-bl/plexus@9.9.9", "mcp", "--project", "."]\r\nstartup_timeout_sec = 60\r\ntool_timeout_sec = 1800\r\n`,
-  );
+  write(project, ".codex/config.toml", '﻿model = "o3"\r\n\r\n[mcp_servers.pharo]\r\ncommand = "old"\r\n');
+  install({ host: "codex", project, release });
+  assert.equal(read(project, ".codex/config.toml"), `﻿model = "o3"\r\n\r\n${codexTable.replaceAll("\n", "\r\n")}`);
 });
 
 test("a write that fails partway leaves the file as it was", (t) => {
@@ -236,42 +203,19 @@ test("a server file that cannot be written is refused, and nothing is written", 
   }
 });
 
-test("OpenCode gets the pharo server under mcp.servers, every other key kept", () => {
-  assert.deepEqual(JSON.parse(openCodeConfig("", command)), {
+test("OpenCode gets the pharo server under mcp.servers, and one of the older shape moves there", (t) => {
+  const project = temporaryProject(t);
+  install({ host: "opencode", project, release });
+  assert.deepEqual(JSON.parse(read(project, "opencode.json")), {
     $schema: "https://opencode.ai/config.json",
     mcp: { servers: { pharo: { type: "local", command } } },
   });
-  const edited = openCodeConfig('{\n    "model": "x",\n    "mcp": { "servers": { "other": { "type": "remote" } } }\n}\n', command);
-  assert.deepEqual(JSON.parse(edited), {
-    model: "x",
-    mcp: { servers: { other: { type: "remote" }, pharo: { type: "local", command } } },
-  });
+  // An entry the README gave in that shape, alone, keeping what it set.
+  write(project, "opencode.json", '{\n    "model": "x",\n    "mcp": {"pharo": {"type": "local", "command": ["old"], "enabled": true, "timeout": 60}}\n}\n');
+  install({ host: "opencode", project, release });
+  const edited = read(project, "opencode.json");
+  assert.deepEqual(JSON.parse(edited), { model: "x", mcp: { servers: { pharo: { type: "local", command, timeout: 60 } } } });
   assert.match(edited, /^\{\n {4}"model"/);
-});
-
-test("OpenCode's older shape is kept where the file lists other servers that way", () => {
-  assert.deepEqual(JSON.parse(openCodeConfig('{"mcp": {"other": {"type": "remote"}}}', command)).mcp, {
-    other: { type: "remote" },
-    pharo: { type: "local", command, enabled: true },
-  });
-  // An entry the README gave in that shape, alone, moves to the current one.
-  assert.deepEqual(JSON.parse(openCodeConfig('{"mcp": {"pharo": {"type": "local", "command": ["old"]}}}', command)).mcp, {
-    servers: { pharo: { type: "local", command } },
-  });
-});
-
-test("OpenCode's pharo entry keeps what it set besides the command", () => {
-  const earlier = '{"mcp": {"servers": {"pharo": {"type": "local", "command": ["old"], "timeout": 60, "codemode": true}}}}';
-  const after = openCodeConfig(earlier, command);
-  assert.deepEqual(JSON.parse(after).mcp.servers.pharo, { type: "local", command, timeout: 60, codemode: true });
-  assert.equal(openCodeConfig(after, command), after);
-});
-
-test("an OpenCode configuration that is not plain JSON is left to the user, with the entry to add", () => {
-  for (const text of ['{\n  // comment\n  "mcp": {}\n}', "[]", '{"mcp": []}', '{"mcp": {"servers": 1}}']) {
-    assert.throws(() => openCodeConfig(text, command), (error) => error instanceof Refusal && error.message.includes('"pharo": {"type":"local"'), text);
-  }
-  assert.throws(() => codexConfig('mcp_servers.pharo.command = "x"\n', command), /\[mcp_servers\.pharo\]\ncommand = "npx"/);
 });
 
 test("install writes the skills and the server entry, and again the same", (t) => {
@@ -315,14 +259,6 @@ test("a later release removes the skills it no longer carries, and only those", 
   assert.deepEqual(later.removed, ["pharo-a"]);
   assert.deepEqual(fs.readdirSync(path.join(project, ".agents/skills")).sort(), [".pharo-agent.json", "mine", "pharo-b", "pharo-c"]);
   assert.equal(read(project, ".agents/skills/pharo-b/SKILL.md"), "pharo-b 1.1.0");
-});
-
-test("a refusal writes nothing", (t) => {
-  const project = temporaryProject(t);
-  fs.writeFileSync(path.join(project, "opencode.json"), "{ not json");
-  assert.throws(() => install({ host: "opencode", project }), Refusal);
-  assert.deepEqual(fs.readdirSync(project), ["opencode.json"]);
-  assert.equal(read(project, "opencode.json"), "{ not json");
 });
 
 /**
@@ -369,7 +305,6 @@ test("the command installs, refuses, and reads its command line", (t) => {
   }
 });
 
-const url = "http://127.0.0.1:4000";
 const inProject = serverCommand(thisRelease().plexus);
 const givenProject = serverCommand(thisRelease().plexus, { project: false });
 const commandAndArgs = (run) => ({ command: run[0], args: run.slice(1) });
@@ -412,32 +347,55 @@ for (const [name, { skills, file, key, entry }] of Object.entries(jsonHosts)) {
   });
 }
 
-test("a host's JSON file keeps its other servers and keys, and the pharo entry what it set besides its transport", () => {
-  const before = JSON.stringify(
-    { theme: "dark", mcpServers: { other: { command: "other" }, pharo: { type: "http", url, env: { PLEXUS_HOME: "/elsewhere" }, timeout: 600 } } },
-    null,
-    4,
-  );
-  const after = jsonConfig(before, mcpHosts.gemini.local(command), ".mcp.json", mcpHosts.agents.servers);
+test("a host's JSON file keeps its other servers and keys, and the pharo entry what it set besides its transport", (t) => {
+  const project = temporaryProject(t);
+  const pharo = { httpUrl: url, headers: { Authorization: "Bearer x" }, timeout: 600, trust: true };
+  write(project, ".gemini/settings.json", JSON.stringify({ theme: "dark", mcpServers: { other: { command: "other" }, pharo } }, null, 4));
+  install({ host: "gemini", project, release });
+  const after = read(project, ".gemini/settings.json");
+  // The keys only HTTP takes go with the URL.
   assert.deepEqual(JSON.parse(after), {
     theme: "dark",
     mcpServers: {
       other: { command: "other" },
-      pharo: { command: "npx", args: command.slice(1), env: { PLEXUS_HOME: "/elsewhere" }, timeout: 600 },
+      pharo: { command: "npx", args: serverCommand(release.plexus, { project: false }).slice(1), timeout: 600, trust: true },
     },
   });
   assert.match(after, /^ {4}"theme"/m);
 });
 
-test("a host's file that is not plain JSON is left to the user, with the entry to add", (t) => {
+test("a server file that holds the entry already is left as it is", (t) => {
   const project = temporaryProject(t);
-  fs.mkdirSync(path.join(project, ".zed"));
-  fs.writeFileSync(path.join(project, ".zed/settings.json"), "// Zed\n{}\n");
-  assert.throws(
-    () => install({ host: "zed", project }),
-    (error) => error instanceof Refusal && /not plain JSON[\s\S]*"context_servers"[\s\S]*"pharo": \{"command":"npx"/.test(error.message),
-  );
-  assert.deepEqual(fs.readdirSync(project), [".zed"]);
+  const entry = { env: { PLEXUS_HOME: "/elsewhere" }, type: "stdio", command: "npx", args: serverCommand(release.plexus, { project: false }).slice(1) };
+  const before = `{"mcpServers": {"pharo": ${JSON.stringify(entry)}}}`;
+  write(project, ".cursor/mcp.json", before);
+  install({ host: "cursor", project, release });
+  assert.equal(read(project, ".cursor/mcp.json"), before);
+});
+
+test("a server file this cannot read is refused, with the entry to add, and nothing at all is written", (t) => {
+  const cases = [
+    ["zed", ".zed/settings.json", "// Zed\n{}\n", /: it is not plain JSON\. [^\n]*:\n\n\{\n {2}"context_servers": \{\n {4}"pharo": \{\n {6}"command": "npx"/],
+    ["codex", ".codex/config.toml", '[mcp_servers.pharo\ncommand = "x"\n', /: it is not TOML this reads[^\n]*:\n\n\[mcp_servers\.pharo\]\ncommand = "npx"\n[^]*tool_timeout_sec = 1800$/],
+  ];
+  for (const [host, file, text, entry] of cases) {
+    const project = temporaryProject(t);
+    write(project, file, text);
+    assert.throws(
+      () => install({ host, project, release }),
+      (error) => error instanceof Refusal && error.message.startsWith(`${file} is left as it is: `) && entry.test(error.message),
+      host,
+    );
+    assert.deepEqual(fs.readdirSync(project), [path.dirname(file)]);
+    assert.deepEqual(fs.readdirSync(path.join(project, path.dirname(file))), [path.basename(file)]);
+    assert.equal(read(project, file), text);
+  }
+  // The command says it as it says any refusal.
+  const project = temporaryProject(t);
+  write(project, ".zed/settings.json", "// Zed\n{}\n");
+  const refused = commandIn(t, project)("install", "--host", "zed");
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /^pharo-agent: \.zed\/settings\.json is left as it is: it is not plain JSON\. /);
 });
 
 test("the command installs for any host with no --host, and says what a host still needs", (t) => {
