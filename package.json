@@ -30,7 +30,7 @@
     "pin-plexus": "node scripts/pin-plexus.mjs"
   },
   "dependencies": {
-    "@evref-bl/coding-agent-timeline": "0.2.0"
+    "@evref-bl/coding-agent-timeline": "0.4.0"
   },
   "devDependencies": {
     "@evref-bl/pharo-mcp": "4.11.0",
