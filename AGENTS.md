@@ -40,7 +40,8 @@ the machine as its evidence.
   `plugin/.mcp.json`, `plugin/mcp.json` and the plugin's page.
 - The `@evref-bl/pharo-mcp` pin is the MCP release PLexus loads into the
   images it creates. `update-plexus.yml` moves both pins, rebuilds the
-  skills, copies the hosts and runs `pin-plexus`.
+  skills, copies the hosts and runs `pin-plexus`. `update-timeline.yml` moves
+  the timeline's pin to its latest release.
 - `scripts/set-version.mjs` moves every reference to the release: the
   manifests and the feedback skill's version.
 - The marketplaces install from `stable`, which the release workflow moves to
@@ -49,12 +50,19 @@ the machine as its evidence.
   lists changes, a tool's name or arguments included.
 - Nothing is written into a user's project but by the installer, which
   writes only what the host reads: the skills, its record of them, and the
-  server entry, keeping every other key and skill.
+  server entry, keeping every other key and skill. It writes each file whole,
+  with the byte-order mark and line ends it had. `report` writes its page in
+  the home folder's `pharo-agent-reports`, or where `--out` says.
 
 ## Validation
 
 - `npm test`. It never starts a Pharo image: the server test starts the
   declared server on a store of its own, where no image runs.
+- `npm run check` type-checks the report and its tests, which read PLexus's
+  answers, against the types PLexus publishes: a file it checks says
+  `// @ts-check`, and `tsconfig.json` names where it starts.
+- CI runs both on Linux and Windows, on the oldest Node `engines` takes and
+  on the one the release is published with.
 
 ## Issues and pull requests
 

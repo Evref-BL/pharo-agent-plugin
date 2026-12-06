@@ -7,10 +7,13 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { copiedHosts, pinnedHosts } from "../scripts/copy-hosts.mjs";
 import { hosts as mcpHosts } from "../src/hosts.js";
-import { codexConfig, hosts, install, jsonConfig, openCodeConfig, Refusal, serverCommand, thisRelease } from "../src/install.js";
+import { codexConfig, hosts, install, jsonConfig, Refusal, serverCommand, thisRelease } from "../src/install.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const command = serverCommand("9.9.9");
+
+/** OpenCode's configuration with its pharo server running `command`, as an install writes it. */
+const openCodeConfig = (text, command) => jsonConfig(text, mcpHosts.opencode.local(command), "opencode.json", mcpHosts.opencode.servers);
 
 function temporaryProject(t) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "pharo-agent-install-"));
@@ -80,13 +83,156 @@ test("Codex's pharo table gets the release's command where it was, its other set
   assert.equal(codexConfig(after, command), after);
 });
 
+test("Codex's pharo table ends at an array of tables, which keeps its keys", () => {
+  const before = ['[mcp_servers.pharo]', 'command = "old"', "", "[[hooks.session_start]]", 'command = "echo hi"', ""].join("\n");
+  assert.equal(
+    codexConfig(before, command),
+    [
+      "[mcp_servers.pharo]",
+      'command = "npx"',
+      'args = ["--yes", "@evref-bl/plexus@9.9.9", "mcp", "--project", "."]',
+      "startup_timeout_sec = 60",
+      "tool_timeout_sec = 1800",
+      "",
+      "[[hooks.session_start]]",
+      'command = "echo hi"',
+      "",
+    ].join("\n"),
+  );
+});
+
+test("Codex's multi-line strings are values, never a table or a key", () => {
+  const notes = ['notes = """', "[mcp_servers.pharo]", 'command = "quoted"', '"""', "rules = '''", 'args = ["x"]', "'''"];
+  const before = [
+    ...notes,
+    "",
+    "[mcp_servers.pharo]",
+    'command = """',
+    "old",
+    '"""',
+    'args = [ # the old ones',
+    '  "mcp", "]",',
+    "]",
+    'description = "a \\"quoted\\" [name]"',
+    "",
+  ].join("\n");
+  assert.equal(
+    codexConfig(before, command),
+    [
+      ...notes,
+      "",
+      "[mcp_servers.pharo]",
+      'command = "npx"',
+      'args = ["--yes", "@evref-bl/plexus@9.9.9", "mcp", "--project", "."]',
+      "startup_timeout_sec = 60",
+      "tool_timeout_sec = 1800",
+      'description = "a \\"quoted\\" [name]"',
+      "",
+    ].join("\n"),
+  );
+  // A table named only in a string is added.
+  assert.match(codexConfig(notes.join("\n"), command), /'''\n\n\[mcp_servers\.pharo\]\ncommand = "npx"\n/);
+});
+
 test("Codex's pharo server in another form is left to the user", () => {
   for (const text of [
     'mcp_servers.pharo.command = "x"\n',
     'mcp_servers = { pharo = { command = "x" } }\n',
+    'mcp_servers = {\n  pharo = { command = "x" },\n}\n',
     '[mcp_servers]\npharo = { command = "x" }\n',
   ]) {
     assert.throws(() => codexConfig(text, command), Refusal, text);
+  }
+});
+
+test("a file written with a byte-order mark or CRLF line ends keeps them", () => {
+  const json = '﻿{\r\n  "mcpServers": {\r\n    "other": { "command": "other" }\r\n  }\r\n}\r\n';
+  const edited = jsonConfig(json, mcpHosts.agents.local(command), ".mcp.json", mcpHosts.agents.servers);
+  assert.ok(edited.startsWith('﻿{\r\n  "mcpServers": {\r\n'), edited);
+  assert.doesNotMatch(edited, /[^\r]\n/);
+  assert.deepEqual(Object.keys(JSON.parse(edited.slice(1)).mcpServers), ["other", "pharo"]);
+
+  const toml = '﻿model = "o3"\r\n\r\n[mcp_servers.pharo]\r\ncommand = "old"\r\n';
+  assert.equal(
+    codexConfig(toml, command),
+    `﻿model = "o3"\r\n\r\n[mcp_servers.pharo]\r\ncommand = "npx"\r\nargs = ["--yes", "@evref-bl/plexus@9.9.9", "mcp", "--project", "."]\r\nstartup_timeout_sec = 60\r\ntool_timeout_sec = 1800\r\n`,
+  );
+});
+
+test("a write that fails partway leaves the file as it was", (t) => {
+  const project = temporaryProject(t);
+  const config = path.join(project, ".mcp.json");
+  const before = '{"mcpServers": {"other": {"command": "other"}}}\n';
+  fs.writeFileSync(config, before);
+  // A disk that fills up halfway through the server file.
+  const write = fs.writeFileSync;
+  t.mock.method(fs, "writeFileSync", (file, content, options) => {
+    if (path.basename(String(file)).startsWith(".mcp.json")) {
+      write(file, String(content).slice(0, 10), options);
+      throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
+    }
+    return write(file, content, options);
+  });
+  assert.throws(() => install({ project }), /ENOSPC/);
+  assert.equal(read(project, ".mcp.json"), before);
+  assert.deepEqual(fs.readdirSync(project).sort(), [".agents", ".mcp.json"]);
+});
+
+/** Makes a symbolic link, or skips the test where the system lets no user make one. */
+function symlinkOrSkip(t, target, link) {
+  try {
+    fs.symlinkSync(target, link);
+    return true;
+  } catch (error) {
+    if (error.code !== "EPERM") throw error;
+    t.skip("this system lets no user make a symbolic link");
+    return false;
+  }
+}
+
+test("a server file that is a link is written through it, made where it names none yet", (t) => {
+  const project = temporaryProject(t);
+  const shared = path.join(project, "shared");
+  fs.mkdirSync(shared);
+  fs.writeFileSync(path.join(shared, "mcp.json"), '{"mcpServers": {}}\n');
+  if (!symlinkOrSkip(t, path.join("shared", "mcp.json"), path.join(project, ".mcp.json"))) return;
+  install({ project });
+  assert.ok(fs.lstatSync(path.join(project, ".mcp.json")).isSymbolicLink());
+  assert.ok(JSON.parse(read(shared, "mcp.json")).mcpServers.pharo);
+
+  // A link to a file not made yet makes it, and stays a link.
+  const dangling = temporaryProject(t);
+  fs.mkdirSync(path.join(dangling, "shared"));
+  symlinkOrSkip(t, path.join("shared", "mcp.json"), path.join(dangling, ".mcp.json"));
+  install({ project: dangling });
+  assert.ok(fs.lstatSync(path.join(dangling, ".mcp.json")).isSymbolicLink());
+  assert.ok(JSON.parse(read(dangling, "shared/mcp.json")).mcpServers.pharo);
+});
+
+test("a server file keeps its permissions, and its other names their content", (t) => {
+  const project = temporaryProject(t);
+  const config = path.join(project, ".mcp.json");
+  fs.writeFileSync(config, "{}\n");
+  fs.linkSync(config, path.join(project, "also.json"));
+  if (process.platform !== "win32") fs.chmodSync(config, 0o664);
+  install({ project });
+  assert.ok(JSON.parse(read(project, "also.json")).mcpServers.pharo);
+  if (process.platform !== "win32") assert.equal(fs.statSync(config).mode & 0o777, 0o664);
+});
+
+test("a server file that cannot be written is refused, and nothing is written", (t) => {
+  if (process.getuid?.() === 0) return t.skip("root writes any file");
+  const project = temporaryProject(t);
+  const config = path.join(project, ".mcp.json");
+  fs.writeFileSync(config, "{}\n");
+  fs.chmodSync(config, 0o444);
+  try {
+    assert.throws(() => install({ project }), (error) => error instanceof Refusal && /^\.mcp\.json cannot be written/.test(error.message));
+    assert.deepEqual(fs.readdirSync(project), [".mcp.json"]);
+    assert.equal(read(project, ".mcp.json"), "{}\n");
+  } finally {
+    // Windows deletes no read-only file.
+    fs.chmodSync(config, 0o644);
   }
 });
 
@@ -135,7 +281,11 @@ test("install writes the skills and the server entry, and again the same", (t) =
 
   const release = thisRelease();
   const first = install({ host: "codex", project });
-  const skills = fs.readdirSync(release.skills).sort();
+  const skills = fs
+    .readdirSync(release.skills, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
   assert.deepEqual(first.skills, skills);
   for (const name of skills) {
     assert.equal(read(project, `.agents/skills/${name}/SKILL.md`), read(release.skills, `${name}/SKILL.md`));
@@ -175,20 +325,37 @@ test("a refusal writes nothing", (t) => {
   assert.equal(read(project, "opencode.json"), "{ not json");
 });
 
+/**
+ * The command, run in `project` offline: the fetch of PLexus fails at once,
+ * and the install still succeeds. A PLexus that ran would keep its settings
+ * and images apart from the user's.
+ */
+function commandIn(t, project) {
+  const scratch = temporaryProject(t);
+  const env = {
+    ...process.env,
+    npm_config_offline: "true",
+    npm_config_cache: path.join(scratch, "npm-cache"),
+    XDG_CONFIG_HOME: path.join(scratch, "config"),
+    PLEXUS_HOME: path.join(scratch, "plexus"),
+  };
+  return (...args) => spawnSync(process.execPath, [path.join(root, "src/cli.js"), ...args], { cwd: project, encoding: "utf8", env });
+}
+
 test("the command installs, refuses, and reads its command line", (t) => {
   const project = temporaryProject(t);
-  // Offline, the fetch of PLexus fails at once, and the install still succeeds.
-  const env = { ...process.env, npm_config_offline: "true", npm_config_cache: path.join(project, ".npm-cache") };
-  const run = (...args) =>
-    spawnSync(process.execPath, [path.join(root, "src/cli.js"), ...args], { cwd: project, encoding: "utf8", env });
+  const run = commandIn(t, project);
 
   const installed = run("install", "--host", "OpenCode");
   assert.equal(installed.status, 0, installed.stderr);
+  assert.equal(installed.stderr, "");
   assert.match(installed.stdout, /^Installed pharo-agent .* for OpenCode in /);
   assert.match(installed.stdout, /PLexus .* could not be fetched now/);
   assert.ok(fs.existsSync(path.join(project, "opencode.json")));
 
-  assert.equal(run("install", "--host=codex").status, 0);
+  const codex = run("install", "--host=codex");
+  assert.equal(codex.status, 0, codex.stderr);
+  assert.equal(codex.stderr, "");
   assert.equal(run("--version").stdout.trim(), thisRelease().version);
 
   const claude = run("install", "--host", "claude");
@@ -275,17 +442,17 @@ test("a host's file that is not plain JSON is left to the user, with the entry t
 
 test("the command installs for any host with no --host, and says what a host still needs", (t) => {
   const project = temporaryProject(t);
-  const env = { ...process.env, npm_config_offline: "true", npm_config_cache: path.join(project, ".npm-cache") };
-  const run = (...args) =>
-    spawnSync(process.execPath, [path.join(root, "src/cli.js"), ...args], { cwd: project, encoding: "utf8", env });
+  const run = commandIn(t, project);
 
   const any = run("install");
   assert.equal(any.status, 0, any.stderr);
+  assert.equal(any.stderr, "");
   assert.match(any.stdout, /^Installed pharo-agent .* for any host in /);
   assert.match(any.stdout, /as a local command: npx --yes @evref-bl\/plexus@\S+ mcp$/m);
   assert.ok(fs.existsSync(path.join(project, ".agents/skills/.pharo-agent.json")));
 
   const amp = run("install", "--host", "Amp");
   assert.equal(amp.status, 0, amp.stderr);
+  assert.equal(amp.stderr, "");
   assert.match(amp.stdout, /amp mcp approve pharo/);
 });

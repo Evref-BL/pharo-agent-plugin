@@ -1,22 +1,114 @@
+// @ts-check
 // pharo-agent report: the timeline's report of a session, with what the
 // Pharo tools say of the machine as its evidence: this plugin's install, the
 // PLexus it runs, and what PLexus knows of the session's images and logs.
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { parseArgs } from "node:util";
 import { report } from "@evref-bl/coding-agent-timeline";
 import { thisRelease } from "./install.js";
+import { npx } from "./npx.js";
+
+/** @import { ImageInfo, ImageLogs, ImageMcp } from "@evref-bl/plexus" */
 
 export const command = "pharo-agent report";
+
+/** The folder of the home folder a report goes in when --out names no file: outside any project, so that none commits it. */
+export const reportsFolder = "pharo-agent-reports";
 
 /** Reads a session's logs from a minute before it to five after it: an error that stopped it is logged as it ends. */
 const before = 60;
 const after = 300;
 
-/** Runs the report command; answers its exit status. */
-export function runReport(argv) {
-  return report(argv, { command, plugins: ["pharo"], evidence: (range) => evidence(range) });
+/**
+ * Runs the report command; answers its exit status. The page goes in the
+ * reports folder unless --out names a file, which the timeline writes in the
+ * current folder.
+ * @param {string[]} argv
+ */
+export async function runReport(argv) {
+  const { args, folder, help } = reportArguments(argv, os.homedir());
+  const run = () => report(args, { command, plugins: ["pharo"], evidence: (range) => evidence(range) });
+  if (help) {
+    const status = await run();
+    if (status === 0) {
+      process.stdout.write(
+        `\n${command} writes it in the ${reportsFolder} folder of your home\nfolder rather than the current one, so that no project holds it. In --out, ~\nis your home folder.\n`,
+      );
+    }
+    return status;
+  }
+  if (folder === undefined) {
+    return run();
+  }
+  // The timeline writes the page in the current folder, so the command moves
+  // to the reports folder until the timeline takes it as an option
+  // (Evref-BL/coding-agent-timeline#29). Claude Code's folder, where the
+  // timeline finds the session, is named from where the command ran.
+  if (process.env.CLAUDE_CONFIG_DIR) {
+    process.env.CLAUDE_CONFIG_DIR = path.resolve(process.env.CLAUDE_CONFIG_DIR);
+  }
+  const here = process.cwd();
+  try {
+    fs.mkdirSync(folder, { recursive: true });
+    process.chdir(folder);
+  } catch (error) {
+    process.stderr.write(`${command}: cannot write the page in ${folder}: ${error.message}; --out names another file\n`);
+    return 1;
+  }
+  try {
+    return await run();
+  } finally {
+    process.chdir(here);
+  }
+}
+
+/** The timeline's options that take a value, which would otherwise be read as arguments. */
+const valued = Object.fromEntries(
+  ["session", "from", "to", "keep", "evidence", "plugin", "out"].map((name) => [name, { type: /** @type {const} */ ("string"), multiple: true }]),
+);
+
+/**
+ * The report command's arguments as the timeline is to read them, with a
+ * leading `~` in a file's name read as `home`, which cmd and PowerShell 5.1
+ * leave as it is, and the folder to build the page in: the home folder's
+ * reports folder for a session's page that --out does not place.
+ * @param {string[]} argv
+ * @param {string} home
+ */
+export function reportArguments(argv, home) {
+  const { tokens } = parseArgs({
+    args: argv,
+    options: { ...valued, help: { type: "boolean", short: "h" } },
+    strict: false,
+    allowPositionals: true,
+    tokens: true,
+  });
+  const args = [...argv];
+  const named = new Set();
+  for (const token of tokens) {
+    if (token.kind !== "option") {
+      continue;
+    }
+    named.add(token.name);
+    if ((token.name === "out" || token.name === "evidence") && token.value !== undefined) {
+      const file = path.resolve(withHome(token.value, home));
+      if (token.inlineValue) {
+        args[token.index] = `${token.rawName}=${file}`;
+      } else {
+        args[token.index + 1] = file;
+      }
+    }
+  }
+  const help = named.has("help");
+  return { args, help, folder: named.has("session") && !named.has("out") && !help ? path.join(home, reportsFolder) : undefined };
+}
+
+/** @param {string} file @param {string} home */
+function withHome(file, home) {
+  const tilde = process.platform === "win32" ? /^~(?=$|[\\/])/ : /^~(?=$|\/)/;
+  return tilde.test(file) ? home + file.slice(1) : file;
 }
 
 /**
@@ -24,6 +116,8 @@ export function runReport(argv) {
  * from `start` to `end`, in seconds since the epoch, calling the images in
  * `resources.pharo.images`: the versions, the project's images the session
  * used, and what they logged then.
+ * @param {{ cwd?: string, start: number, end: number, resources?: { pharo?: { images?: string[] } } }} range
+ * @param {{ release?: { version: string, plexus: string }, claudeDir?: string, plexus?: typeof runPlexus }} [options]
  */
 export function evidence(
   { cwd, start, end, resources },
@@ -31,6 +125,7 @@ export function evidence(
 ) {
   const installed = installedPlugin(claudeDir, cwd);
   const pinned = installed ? plexusPin(installed.installPath) : undefined;
+  /** @type {Array<{ title: string, facts?: string[][], text?: string }>} */
   const sections = [
     {
       title: "Versions",
@@ -54,6 +149,7 @@ export function evidence(
 
   // The images as this release's PLexus lists them, the one that reads their
   // logs; else as the one the session ran, which npx has cached.
+  /** @type {ImageInfo[] | undefined} */
   let images;
   let unread;
   try {
@@ -71,6 +167,7 @@ export function evidence(
     // This release's would fail again, after as long a wait.
     unread = error.message;
   }
+  /** @type {ImageLogs[]} */
   let logs = [];
   if (!unread) {
     try {
@@ -89,7 +186,7 @@ export function evidence(
   };
   const called = new Set(resources?.pharo?.images ?? []);
   const logsOf = new Map(logs.map((each) => [each.name, each]));
-  const logged = (name) => logsOf.get(name)?.debugLog.length > 0 || (logsOf.get(name)?.starts ?? []).some((each) => within(each.started));
+  const logged = (name) => (logsOf.get(name)?.debugLog.length ?? 0) > 0 || (logsOf.get(name)?.starts ?? []).some((each) => within(each.started));
   const used = images.filter((image) => {
     const last = image.lastUsed ? Date.parse(image.lastUsed) : NaN;
     return called.has(image.name) || within(image.lastUsed) || (image.running && !(last > to)) || logged(image.name);
@@ -128,8 +225,9 @@ export function evidence(
   return answer;
 }
 
+/** @param {ImageInfo} image */
 function imageFacts(image) {
-  const mcp = image.mcp?.source === "pin" ? image.mcp.version : image.mcp?.source === "script" ? "loaded by a script" : undefined;
+  const mcp = mcpOf(image.mcp);
   return [
     ["State", image.state],
     ...(image.pharoVersion ? [["Pharo", image.pharoVersion]] : []),
@@ -139,6 +237,29 @@ function imageFacts(image) {
   ];
 }
 
+/**
+ * The MCP an image runs, as its record says it: a release PLexus loaded, a
+ * script's, or the one of the image it was copied from.
+ * @param {ImageMcp | undefined} mcp
+ */
+function mcpOf(mcp) {
+  switch (mcp?.source) {
+    case undefined:
+      return undefined;
+    case "pin":
+      return mcp.version;
+    case "script":
+      return "loaded by a script";
+    case "image":
+      return mcp.version ?? "kept from the image it was copied from";
+    default:
+      // A source this release does not know of fails the type check of the
+      // PLexus that brings it, and is left out until then.
+      return void (/** @satisfies {never} */ (mcp));
+  }
+}
+
+/** @param {number} seconds */
 const iso = (seconds) => new Date(seconds * 1000).toISOString();
 const minute = (time) => {
   const date = new Date(time);
@@ -167,7 +288,7 @@ export function installedPlugin(claudeDir, cwd) {
   }
   const installs = Object.entries(records ?? {})
     .filter(([name]) => name.split("@")[0] === "pharo-agent")
-    .sort(([a], [b]) => (b === marketplace) - (a === marketplace))
+    .sort(([a], [b]) => Number(b === marketplace) - Number(a === marketplace))
     .flatMap(([, list]) => (Array.isArray(list) ? list.filter((each) => each && typeof each === "object") : []));
   // A folder holds itself and what is under it, whatever ends its path and,
   // on Windows, whatever case it is written in.
@@ -242,26 +363,25 @@ const projectVariable = "PHARO_AGENT_REPORT_PROJECT";
 /**
  * What a PLexus command answers for the project in `project`, run with the
  * given release through npx, from its cache when it has it.
+ * @param {string} version
+ * @param {string} project
+ * @param {string[]} args
+ * @returns {any[]}
  */
 export function runPlexus(version, project, args) {
-  // An npx that ran this passes its own package down, which would replace
-  // the one asked for here, and a scope set for PLexus would replace the
-  // session's folder. The folder goes in a variable, and the command runs in
-  // the home folder: the session's may be gone, or a share that a Windows
-  // shell cannot start in, and its path may hold any character.
-  const env = Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !/^(npm_config_(package|call)|PLEXUS_SCOPE)$/i.test(name)),
-  );
-  env[projectVariable] = project;
-  const command = ["npx", "--yes", "--prefer-offline", `@evref-bl/plexus@${version}`, ...args, "--project-env", projectVariable];
-  // The logs of a project's every image run past the default megabyte.
-  const options = { cwd: os.homedir(), encoding: "utf8", env, timeout: 120_000, maxBuffer: 64 * 1024 * 1024, windowsHide: true };
-  // npx is a .cmd file on Windows, which Node runs only through a shell, and
-  // a shell takes one command line; these arguments hold no space or quote.
-  const run =
-    process.platform === "win32"
-      ? spawnSync(command.join(" "), { ...options, shell: true })
-      : spawnSync(command[0], command.slice(1), options);
+  // A scope set for PLexus would replace the session's folder. The folder
+  // goes in a variable, and the command runs in the home folder: the
+  // session's may be gone, or a share that a Windows shell cannot start in,
+  // and its path may hold any character.
+  const run = npx(["--yes", "--prefer-offline", `@evref-bl/plexus@${version}`, ...args, "--project-env", projectVariable], {
+    omit: ["PLEXUS_SCOPE"],
+    add: { [projectVariable]: project },
+    cwd: os.homedir(),
+    encoding: "utf8",
+    timeout: 120_000,
+    // The logs of a project's every image run past the default megabyte.
+    maxBuffer: 64 * 1024 * 1024,
+  });
   if (run.error) {
     throw new Error(run.error.message);
   }

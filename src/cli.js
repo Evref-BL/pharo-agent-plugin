@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { spawnSync } from "node:child_process";
 import { anyHost, hosts, install, Refusal, skillsDirectory, thisRelease } from "./install.js";
+import { npx } from "./npx.js";
 
 const usage = `Usage: pharo-agent install [--host <${Object.keys(hosts).join("|")}>]
        pharo-agent report [--session ID] [options]
@@ -13,9 +13,10 @@ release's to update them. Claude Code installs the plugin from its
 marketplace instead.
 
 report builds the page of one Claude Code session, with the versions of the
-Pharo tools, the images the session used and what they logged. The page
-stays on your machine; its Export view saves what you tick of it as the
-report of a problem to share. pharo-agent report --help says more.`;
+Pharo tools, the images the session used and what they logged, and writes it
+in the pharo-agent-reports folder of your home folder. The page stays on your
+machine; its Export view saves what you tick of it as the report of a problem
+to share. pharo-agent report --help says more.`;
 
 /** Exits 0 on success, 1 on a refusal and 2 on a command line it cannot read. */
 async function main(argv) {
@@ -93,18 +94,7 @@ async function main(argv) {
  * without the server until its lock went stale.
  */
 function fetchPlexus(version) {
-  // An npx that ran this passes its own package down, which would replace
-  // the one asked for here.
-  const env = Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !/^npm_config_(package|call)$/i.test(name)),
-  );
-  const fetched = spawnSync("npx", ["--yes", `@evref-bl/plexus@${version}`, "--version"], {
-    encoding: "utf8",
-    env,
-    timeout: 300_000,
-    // npx is a .cmd file on Windows, which Node runs only through a shell.
-    shell: process.platform === "win32",
-  });
+  const fetched = npx(["--yes", `@evref-bl/plexus@${version}`, "--version"], { encoding: "utf8", timeout: 300_000 });
   return fetched.status === 0
     ? `  npx: PLexus ${version} fetched, so the first session starts at once`
     : `  npx: PLexus ${version} could not be fetched now; the first session fetches it`;

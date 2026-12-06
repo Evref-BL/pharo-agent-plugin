@@ -8,11 +8,11 @@ import { buildSkills, ownSkills, pinnedTemplates } from "../scripts/build-skills
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-/** Every file under a directory, with its content and whether it runs. */
+/** Every file under a directory, with its content and whether it runs; not the one Finder leaves in each folder it shows. */
 function filesOf(directory) {
   return fs
     .readdirSync(directory, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
+    .filter((entry) => entry.isFile() && entry.name !== ".DS_Store")
     .map((entry) => {
       const file = path.join(entry.parentPath, entry.name);
       return {
@@ -56,7 +56,8 @@ test("the built skills are the release's own, and its guide is not one of them",
 });
 
 test("every skill has the name of its directory", () => {
-  for (const name of fs.readdirSync(path.join(root, "plugin", "skills"))) {
+  const skills = fs.readdirSync(path.join(root, "plugin", "skills"), { withFileTypes: true }).filter((entry) => entry.isDirectory());
+  for (const { name } of skills) {
     const skill = fs.readFileSync(path.join(root, "plugin", "skills", name, "SKILL.md"), "utf8");
     assert.match(skill, new RegExp(`^---\\nname: ${name}\\ndescription: \\S`), name);
   }

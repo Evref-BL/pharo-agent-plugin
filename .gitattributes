@@ -1,0 +1,3 @@
+# The tests compare files with the packages they are copied from, byte for
+# byte: their lines end the same on every system.
+* text=auto eol=lf
