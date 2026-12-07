@@ -33,8 +33,8 @@
     "@evref-bl/coding-agent-timeline": "0.4.0"
   },
   "devDependencies": {
-    "@evref-bl/pharo-mcp": "4.12.1",
-    "@evref-bl/plexus": "1.10.2",
+    "@evref-bl/pharo-mcp": "4.13.0",
+    "@evref-bl/plexus": "1.11.0",
     "@types/node": "22.20.7",
     "typescript": "7.0.2"
   }
