@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import zlib from "node:zlib";
-import { evidence, installedPlugin, plexusPin, reportArguments, reportsFolder, runPlexus, whatFailed } from "../src/report.js";
+import { evidence, installedPlugin, plexusPin, reportArguments, reportsFolder, runPlexus, runReport, whatFailed } from "../src/report.js";
 
 /** @import { ImageInfo, ImageLogs } from "@evref-bl/plexus" */
 
@@ -348,7 +348,8 @@ test("pharo-agent report is the timeline's report command, named after the plugi
   assert.equal(run.stderr, "");
   assert.match(run.stdout, /^usage: pharo-agent report \[--session ID\]/);
   assert.match(run.stdout, /\n {2}--keep PARTS /);
-  assert.match(run.stdout, new RegExp(`\\n\\npharo-agent report writes it in the ${reportsFolder} folder of your home\\n`));
+  assert.ok(run.stdout.includes(`report-<id>.html in ${path.join(os.homedir(), reportsFolder)}.`), run.stdout);
+  assert.doesNotMatch(run.stdout, /current folder/);
   const wrong = spawnSync(process.execPath, [path.join(root, "src", "cli.js"), "report", "--host", "codex"], { encoding: "utf8" });
   assert.equal(wrong.status, 2);
   assert.match(wrong.stderr, /^pharo-agent report: no option --host; --help says more$/m);
@@ -375,9 +376,9 @@ test("a session's page goes in the home folder's reports folder, unless --out na
   // A name that only starts with ~ is a file's in the current folder.
   assert.deepEqual(reportArguments(["--session", "ab", "--out", "~r.html"], home).args.at(-1), here("~r.html"));
   // Without a session, the command lists the recent ones, or says what is
-  // missing; asked for help, it writes nothing.
+  // missing. Asked for help, it names the folder and makes nothing.
   assert.equal(reportArguments([], home).folder, undefined);
-  assert.equal(reportArguments(["--session", "ab", "-h"], home).folder, undefined);
+  assert.deepEqual(reportArguments(["--session", "ab", "-h"], home), { args: ["--session", "ab", "-h"], help: true, folder: reports });
 });
 
 const sessionId = "aaaa1111-2222-3333-4444-555566667777";
@@ -452,6 +453,34 @@ test("pharo-agent report writes a session's page in the home folder, not the pro
   assert.match(run.stderr, /^wrote .*report-aaaa1111\.html /m);
   assert.doesNotMatch(run.stderr, /Warning/);
   assert.deepEqual(fs.readdirSync(project), []);
+});
+
+test("pharo-agent report gives the timeline the reports folder, never changing the current folder", async (t) => {
+  const directory = temporary(t);
+  claudeWithSession(directory);
+  const home = path.join(directory, "home");
+  const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR };
+  Object.assign(process.env, { HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: path.join(directory, "claude") });
+  t.after(() => {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) {
+        delete process.env[name];
+      } else {
+        process.env[name] = value;
+      }
+    }
+  });
+  const here = process.cwd();
+  t.mock.method(process, "chdir", () => {
+    throw new Error("the report changed the current folder");
+  });
+  /** @type {string[]} */
+  const said = [];
+  t.mock.method(process.stderr, "write", (/** @type {string} */ text) => said.push(String(text)) > 0);
+  const status = await runReport(["--session", "aaaa"]);
+  assert.equal(status, 0, said.join(""));
+  assert.equal(process.cwd(), here);
+  assert.ok(fs.existsSync(path.join(home, reportsFolder, "report-aaaa1111.html")), said.join(""));
 });
 
 test("pharo-agent report says where it cannot write the page, and what to do", (t) => {

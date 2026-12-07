@@ -41,7 +41,8 @@ the server where its documentation says:
 | `zed` | `.agents/skills` | `.zed/settings.json` |
 
 It keeps everything else those files hold, skills of your own included, and
-leaves a file that is not plain JSON to you, printing the entry to add.
+leaves a file it cannot read, such as JSON with comments, to you, printing the
+entry to add.
 Running it again installs the latest release over what it wrote, which
 `.pharo-agent.json` beside the skills records. Committed, these files give
 every clone the same setup.

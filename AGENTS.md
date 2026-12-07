@@ -19,7 +19,8 @@ the machine as its evidence.
 - MCP owns the tools inside an image, the Pharo guidance and what each agent
   host reads. The `pharo-*` skills here, apart from `pharo-feedback`, are
   copies built from the pinned `@evref-bl/pharo-mcp` by `npm run skills`, and
-  `src/hosts.js` is its hosts module, copied by `npm run hosts`. Fix them in
+  `src/hosts.js` and `src/host-config.js` are its hosts module and the editor
+  that adds a server to a host's file, copied by `npm run hosts`. Fix them in
   MCP; never edit a copy.
 - coding-agent-timeline owns the report: reading the session, blanking it,
   and its page. It names no tool; `src/report.js` gives it the evidence.
