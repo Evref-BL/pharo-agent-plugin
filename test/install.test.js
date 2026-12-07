@@ -224,6 +224,50 @@ test("OpenCode gets the pharo server under mcp.servers, and one of the older sha
   assert.match(edited, /^\{\n {4}"model"/);
 });
 
+test("OpenCode's entry goes in the file that lists it, and a commented one that lists it is refused rather than listed twice", (t) => {
+  // OpenCode merges opencode.json and opencode.jsonc: a second pharo would take keys of both.
+  const listed = temporaryProject(t);
+  const commented = '{\n  // mine\n  "mcp": { "pharo": { "type": "remote", "url": "http://old", "headers": { "A": "b" } } }\n}\n';
+  write(listed, "opencode.json", commented);
+  assert.throws(
+    () => install({ host: "opencode", project: listed, release }),
+    (error) => error instanceof Refusal && /^opencode\.json is left as it is: it is not plain JSON\. Put this entry in place of its pharo server by hand:\n\n/.test(error.message),
+  );
+  assert.deepEqual(fs.readdirSync(listed), ["opencode.json"]);
+  assert.equal(read(listed, "opencode.json"), commented);
+
+  // A commented file that does not list it gets a plain opencode.jsonc beside it.
+  const unlisted = temporaryProject(t);
+  write(unlisted, "opencode.json", '{\n  // mine\n  "model": "x",\n}\n');
+  install({ host: "opencode", project: unlisted, release });
+  assert.deepEqual(JSON.parse(read(unlisted, "opencode.jsonc")).mcp, { servers: { pharo: { type: "local", command } } });
+
+  // The file that lists it is the one changed, whichever comes first.
+  const second = temporaryProject(t);
+  write(second, "opencode.json", "{}\n");
+  write(second, "opencode.jsonc", JSON.stringify({ mcp: { servers: { pharo: { type: "local", command: ["old"] } } } }));
+  install({ host: "opencode", project: second, release });
+  assert.equal(read(second, "opencode.json"), "{}\n");
+  assert.deepEqual(JSON.parse(read(second, "opencode.jsonc")).mcp.servers.pharo, { type: "local", command });
+
+  // A file OpenCode cannot read at all is refused, not passed over.
+  const broken = temporaryProject(t);
+  write(broken, "opencode.json", "{ not json");
+  assert.throws(() => install({ host: "opencode", project: broken, release }), (error) => error instanceof Refusal && /^opencode\.json is left as it is: it is not plain JSON\. Add this entry by hand:/.test(error.message));
+  assert.deepEqual(fs.readdirSync(broken), ["opencode.json"]);
+});
+
+test("Codex's pharo server written inline is refused, with the table to put in its place", (t) => {
+  const project = temporaryProject(t);
+  const inline = '[mcp_servers]\npharo = { url = "http://old" }\n';
+  write(project, ".codex/config.toml", inline);
+  assert.throws(
+    () => install({ host: "codex", project, release }),
+    (error) => error instanceof Refusal && /: it writes the pharo server in a form this does not replace, which this table does\. Put this entry in place of its pharo server by hand:\n\n\[mcp_servers\.pharo\]/.test(error.message),
+  );
+  assert.equal(read(project, ".codex/config.toml"), inline);
+});
+
 test("install writes the skills and the server entry, and again the same", (t) => {
   const project = temporaryProject(t);
   fs.mkdirSync(path.join(project, ".agents/skills/mine"), { recursive: true });
