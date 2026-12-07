@@ -6,7 +6,7 @@
       "command": "npx",
       "args": [
         "--yes",
-        "@evref-bl/plexus@1.10.2",
+        "@evref-bl/plexus@1.11.0",
         "mcp",
         "--project-env",
         "COPILOT_SESSION_CWD"
