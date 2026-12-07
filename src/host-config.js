@@ -13,38 +13,50 @@
  * endings. A file that already holds the entry, every key of it set as given,
  * is left as it is: keys a person added to it are theirs. A file this cannot
  * add the entry to is refused with `ServerEntryRefusal`, which shows the entry
- * to add by hand.
+ * to put in by hand.
  *
  * An entry of that name that sets its keys otherwise is refused, unless the
  * edit replaces it: then the keys that say how to reach the server,
  * `transportKeys`, are the new entry's, every other key it sets is kept where
- * it is, and the new entry's other keys are added where it sets none. When the
- * way to reach the server changes, the keys only the old way takes, as the
- * host's `servers.transports` says, go too.
+ * it is, and the new entry's other keys are added where it sets none. The keys
+ * only another way to reach the server takes, as the host's
+ * `servers.transports` says, go too.
  */
 
 import { serversPlace, valueAt } from "./hosts.js";
 
-/** Why a file was left as it was, with the entry to add by hand. */
+/**
+ * Why a file was left as it was, with the entry to put in by hand: in place
+ * of the server of that name the file `holds`, or added when it holds none.
+ */
 export class ServerEntryRefusal extends Error {
-  constructor(file, reason, byHand) {
-    super(`Refusing to change ${file}: ${reason}. Add this entry by hand:\n${byHand}`);
+  constructor(file, reason, byHand, holds) {
+    const instruction = holds === undefined ? "Add this entry by hand" : `Put this entry in place of its ${holds} server by hand`;
+    super(`Refusing to change ${file}: ${reason}. ${instruction}:\n${byHand}`);
     this.name = "ServerEntryRefusal";
     this.file = file;
     this.reason = reason;
+    this.instruction = instruction;
     this.byHand = byHand;
   }
 }
 
 /**
- * The file of `servers.files` an entry goes into. A host reading several reads
- * them all, so it is the first that exists and parses, else the first that
- * does not exist yet; with neither, the first, which refuses. `read(file)`
- * answers the text of a file, undefined for one that does not exist.
+ * The file of `servers.files` the server `name` goes into. A host reading
+ * several merges them, so a server they list twice would take keys of both:
+ * it is the file that lists it already, read as the host reads it, comments
+ * included; else one the host cannot read, which refuses and says why; else
+ * the first that parses, else the first that does not exist yet; with
+ * neither, the first, which refuses. `read(file)` answers the text of a file,
+ * undefined for one that does not exist.
  */
-export function serverFile(servers, read) {
+export function serverFile(servers, read, name) {
   const texts = new Map(servers.files.map((file) => [file, read(file)]));
-  return servers.files.find((file) => texts.get(file) !== undefined && parses(texts.get(file), servers))
+  const existing = servers.files.filter((file) => texts.get(file) !== undefined);
+  const readings = new Map(existing.map((file) => [file, hostReading(texts.get(file), servers)]));
+  return existing.find((file) => name !== undefined && listsServer(readings.get(file), servers, name))
+    ?? existing.find((file) => readings.get(file) === undefined)
+    ?? existing.find((file) => parses(texts.get(file), servers))
     ?? servers.files.find((file) => texts.get(file) === undefined)
     ?? servers.files[0];
 }
@@ -137,14 +149,13 @@ function transportOf(entry, transports) {
 }
 
 /**
- * `entry` replacing `found`: what `found` sets that `replacedEntry` answers
- * the new entry's for, its transport keys, and when the way of reaching the
- * server changes, the keys only the old way takes, as `transports` says.
+ * What an entry replacing another takes the place of: its transport keys, and
+ * the keys only another way of reaching the server than the new entry's
+ * takes, as `transports` says, whichever way the old entry sets keys of.
  */
-function replacedKeys(found, entry, transports = {}) {
-  const was = transportOf(found, transports);
+function replacedKeys(entry, transports = {}) {
   const is = transportOf(entry, transports);
-  const dropped = was && is && was !== is ? transports[was].filter((key) => !transports[is].includes(key)) : [];
+  const dropped = is ? Object.entries(transports).flatMap(([way, keys]) => way === is ? [] : keys.filter((key) => !transports[is].includes(key))) : [];
   return (key) => transportKeys.includes(key) || dropped.includes(key);
 }
 
@@ -166,6 +177,30 @@ function without(object, keys) {
   return Object.fromEntries(Object.entries(object).filter(([key]) => !keys.includes(key)));
 }
 
+/**
+ * A file's content as its host reads it, JSON with comments and trailing
+ * commas too; undefined for one it cannot read.
+ */
+function hostReading(text, servers) {
+  const { body } = layout(text);
+  try {
+    return servers.format === "toml" ? parseToml(body).root : parseJson(withoutComments(body), servers);
+  } catch (error) {
+    if (error instanceof SyntaxError || error instanceof TomlSyntax) {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+/** Whether a file's content lists a server `name`, at the host's place or its older one. */
+function listsServer(content, servers, name) {
+  return [servers.path, servers.older?.path].filter(Boolean).some((path) => {
+    const listed = valueAt(content, path);
+    return isObject(listed) && Object.hasOwn(listed, name);
+  });
+}
+
 /** `config` with `value` at the path of `keys`, every other key kept in its place. */
 function withValueAt(config, [key, ...rest], value) {
   const inner = rest.length === 0 ? value : withValueAt(isObject(config[key]) ? config[key] : {}, rest, value);
@@ -177,6 +212,60 @@ function withValueAt(config, [key, ...rest], value) {
 /** An empty file is one written from nothing. */
 function parseJson(body, servers) {
   return body.trim() === "" ? (servers.base ?? {}) : JSON.parse(body);
+}
+
+/** The index after the JSON string that opens at `start`. */
+function stringEnd(text, start) {
+  let index = start + 1;
+  while (index < text.length && text[index] !== '"') {
+    index += text[index] === "\\" ? 2 : 1;
+  }
+  return index + 1;
+}
+
+/** JSON with comments and trailing commas made plain JSON, its strings as they are. */
+function withoutComments(text) {
+  let plain = "";
+  for (let index = 0; index < text.length; index += 1) {
+    if (text[index] === '"') {
+      const end = stringEnd(text, index);
+      plain += text.slice(index, end);
+      index = end - 1;
+    } else if (text.startsWith("//", index)) {
+      const end = text.indexOf("\n", index);
+      index = (end < 0 ? text.length : end) - 1;
+    } else if (text.startsWith("/*", index)) {
+      const end = text.indexOf("*/", index + 2);
+      index = (end < 0 ? text.length : end + 2) - 1;
+    } else {
+      plain += text[index];
+    }
+  }
+  // A comma is held with the space after it until what follows says whether
+  // it closes nothing.
+  let withoutTrailing = "";
+  let held;
+  for (let index = 0; index < plain.length; index += 1) {
+    const char = plain[index];
+    if (held !== undefined && /\s/.test(char)) {
+      held += char;
+      continue;
+    }
+    if (held !== undefined) {
+      withoutTrailing += char === "}" || char === "]" ? held.slice(1) : held;
+      held = undefined;
+    }
+    if (char === '"') {
+      const end = stringEnd(plain, index);
+      withoutTrailing += plain.slice(index, end);
+      index = end - 1;
+    } else if (char === ",") {
+      held = char;
+    } else {
+      withoutTrailing += char;
+    }
+  }
+  return withoutTrailing + (held ?? "");
 }
 
 /** The indentation a JSON file uses, two spaces when it shows none. */
@@ -207,13 +296,14 @@ function jsonWithEntry(text, { servers, name, entry, file, replace }) {
     return jsonText(withValueAt(servers.base ?? {}, servers.path, { [name]: entry }), 2);
   }
   const shownAt = (place) => JSON.stringify(withValueAt({}, place.path, { [name]: { ...entry, ...place.keys } }), null, 2);
-  const refuse = (reason, place = { path: servers.path, keys: {} }) => new ServerEntryRefusal(file, reason, shownAt(place));
+  const refuse = (reason, place = { path: servers.path, keys: {} }, holds = undefined) =>
+    new ServerEntryRefusal(file, reason, shownAt(place), holds);
   const { body, ...kept } = layout(text);
   let content;
   try {
     content = parseJson(body, servers);
   } catch {
-    throw refuse("it is not plain JSON");
+    throw refuse("it is not plain JSON", undefined, listsServer(hostReading(text, servers), servers, name) ? name : undefined);
   }
   if (!isObject(content)) {
     throw refuse("it is not a JSON object");
@@ -234,7 +324,7 @@ function jsonWithEntry(text, { servers, name, entry, file, replace }) {
     if (holdsEntry(named.found, named.wanted)) {
       return undefined;
     }
-    throw refuse(`it names another ${name} server`, place);
+    throw refuse(`it names another ${name} server`, place, name);
   }
   const listed = valueAt(content, place.path) ?? {};
   const added = withValueAt(content, place.path, { ...listed, [name]: { ...entry, ...place.keys } });
@@ -254,7 +344,7 @@ function jsonReplacing(content, { servers, name, entry, place, body, kept }) {
   const found = here ? listed[name] : moves && isObject(olderListed[name]) ? without(olderListed[name], Object.keys(older.keys)) : undefined;
   const existing = isObject(found) ? found : {};
   const wanted = { ...entry, ...place.keys };
-  const replaced = replacedEntry(existing, wanted, replacedKeys(existing, wanted, servers.transports));
+  const replaced = replacedEntry(existing, wanted, replacedKeys(wanted, servers.transports));
   if (here && !moves && sameValue(replaced, found)) {
     return undefined;
   }
@@ -332,7 +422,7 @@ function tomlWithEntry(text, { servers, name, entry, file, replace }) {
     if (holdsEntry(found, entry)) {
       return undefined;
     }
-    throw new ServerEntryRefusal(file, `it names another ${name} server`, table);
+    throw new ServerEntryRefusal(file, `it names another ${name} server`, table, name);
   }
   // A table header may add to a table, not to an inline table or another value.
   const blocked = servers.path.findIndex((_, index) => {
@@ -360,7 +450,7 @@ function startsWithPath(path, prefix) {
  */
 function tomlReplacing(body, document, { servers, path, name, entry, found, file, table, kept }) {
   const existing = isObject(found) ? found : {};
-  const replaces = replacedKeys(existing, entry, servers.transports);
+  const replaces = replacedKeys(entry, servers.transports);
   const replaced = replacedEntry(existing, entry, replaces);
   if (sameValue(replaced, found)) {
     return undefined;
@@ -370,7 +460,7 @@ function tomlReplacing(body, document, { servers, path, name, entry, found, file
     ? startsWithPath(statement.path, path)
     : !statement.header && (startsWithPath(statement.path, path) ? statement.table.length < path.length : startsWithPath(path, statement.path)));
   if (elsewhere || !isObject(found)) {
-    throw new ServerEntryRefusal(file, `it writes the ${name} server in a form this does not replace, which this table does`, table);
+    throw new ServerEntryRefusal(file, `it writes the ${name} server in a form this does not replace, which this table does`, table, name);
   }
   const removed = statements.filter((statement) =>
     statement.path.length > path.length && startsWithPath(statement.path, path) && replaces(statement.path[path.length]));
@@ -409,7 +499,7 @@ function tomlReplacing(body, document, { servers, path, name, entry, found, file
     }
   }
   if (!sameValue(reread, replaced)) {
-    throw new ServerEntryRefusal(file, `this could not replace its ${name} server`, table);
+    throw new ServerEntryRefusal(file, `this could not replace its ${name} server`, table, name);
   }
   return kept.mark + edited;
 }
