@@ -179,7 +179,7 @@ function checkWritable(file, shown) {
  */
 function configFile(project, target) {
   const texts = new Map(target.configs.map((name) => [name, readConfig(path.join(project, name), name)]));
-  const relative = serverFile(target.servers, (name) => texts.get(name));
+  const relative = serverFile(target.servers, (name) => texts.get(name), "pharo");
   return { relative, path: path.join(project, relative), text: texts.get(relative) };
 }
 
@@ -215,7 +215,7 @@ function withServer(config, target, command) {
     });
   } catch (error) {
     if (error instanceof ServerEntryRefusal) {
-      throw new Refusal(`${error.file} is left as it is: ${error.reason}. Add the pharo server to it yourself:\n\n${error.byHand.trimEnd()}`);
+      throw new Refusal(`${error.file} is left as it is: ${error.reason}. ${error.instruction}:\n\n${error.byHand.trimEnd()}`);
     }
     throw error;
   }

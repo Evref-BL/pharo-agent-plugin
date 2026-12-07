@@ -42,7 +42,9 @@ the server where its documentation says:
 
 It keeps everything else those files hold, skills of your own included, and
 leaves a file it cannot read, such as JSON with comments, to you, printing the
-entry to add.
+entry to put in. OpenCode reads `opencode.json` and `opencode.jsonc` together:
+the entry goes in the one that lists the server, else in `opencode.jsonc`
+beside an `opencode.json` with comments.
 Running it again installs the latest release over what it wrote, which
 `.pharo-agent.json` beside the skills records. Committed, these files give
 every clone the same setup.
