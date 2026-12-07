@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "pharo-agent",
-  "version": "1.10.1",
+  "version": "1.10.2",
   "description": "Create and run Pharo images, then browse, change, test and refactor their code live.",
   "author": {
     "name": "Evref-BL",
