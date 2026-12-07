@@ -348,7 +348,8 @@ test("pharo-agent report is the timeline's report command, named after the plugi
   assert.equal(run.stderr, "");
   assert.match(run.stdout, /^usage: pharo-agent report \[--session ID\]/);
   assert.match(run.stdout, /\n {2}--keep PARTS /);
-  assert.match(run.stdout, new RegExp(`\\n\\npharo-agent report writes it in the ${reportsFolder} folder of your home\\n`));
+  assert.ok(run.stdout.includes(`report-<id>.html in ${path.join(os.homedir(), reportsFolder)}.`), run.stdout);
+  assert.doesNotMatch(run.stdout, /current folder/);
   const wrong = spawnSync(process.execPath, [path.join(root, "src", "cli.js"), "report", "--host", "codex"], { encoding: "utf8" });
   assert.equal(wrong.status, 2);
   assert.match(wrong.stderr, /^pharo-agent report: no option --host; --help says more$/m);
@@ -375,9 +376,9 @@ test("a session's page goes in the home folder's reports folder, unless --out na
   // A name that only starts with ~ is a file's in the current folder.
   assert.deepEqual(reportArguments(["--session", "ab", "--out", "~r.html"], home).args.at(-1), here("~r.html"));
   // Without a session, the command lists the recent ones, or says what is
-  // missing; asked for help, it writes nothing.
+  // missing. Asked for help, it names the folder and makes nothing.
   assert.equal(reportArguments([], home).folder, undefined);
-  assert.equal(reportArguments(["--session", "ab", "-h"], home).folder, undefined);
+  assert.deepEqual(reportArguments(["--session", "ab", "-h"], home), { args: ["--session", "ab", "-h"], help: true, folder: reports });
 });
 
 const sessionId = "aaaa1111-2222-3333-4444-555566667777";

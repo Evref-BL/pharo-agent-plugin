@@ -32,9 +32,7 @@ export async function runReport(argv) {
   if (help) {
     const status = await run();
     if (status === 0) {
-      process.stdout.write(
-        `\n${command} writes it in the ${reportsFolder} folder of your home\nfolder rather than the current one, so that no project holds it. In --out, ~\nis your home folder.\n`,
-      );
+      process.stdout.write(`\nThe page goes in your home folder, so that no project holds it. In --out, ~\nis your home folder.\n`);
     }
     return status;
   }
@@ -59,7 +57,8 @@ const valued = Object.fromEntries(
  * The report command's arguments as the timeline is to read them, with a
  * leading `~` in a file's name read as `home`, which cmd and PowerShell 5.1
  * leave as it is, and the folder to build the page in: the home folder's
- * reports folder for a session's page that --out does not place.
+ * reports folder for a session's page that --out does not place, which the
+ * help names.
  * @param {string[]} argv
  * @param {string} home
  */
@@ -88,7 +87,8 @@ export function reportArguments(argv, home) {
     }
   }
   const help = named.has("help");
-  return { args, help, folder: named.has("session") && !named.has("out") && !help ? path.join(home, reportsFolder) : undefined };
+  const placed = (named.has("session") || help) && !named.has("out");
+  return { args, help, folder: placed ? path.join(home, reportsFolder) : undefined };
 }
 
 /** @param {string} file @param {string} home */

@@ -80,6 +80,9 @@ export function install({ host, project, release = thisRelease() }) {
   const command = serverCommand(release.plexus, { project: target.project === true });
   const config = configFile(project, target);
   const configured = withServer(config, target, command);
+  if (configured !== undefined) {
+    checkWritable(config.path, config.relative);
+  }
 
   const skillsRoot = path.join(project, target.skills);
   const recordPath = path.join(skillsRoot, recordFile);
@@ -102,7 +105,6 @@ export function install({ host, project, release = thisRelease() }) {
   writeWhole(recordPath, `${JSON.stringify({ release: release.version, skills }, null, 2)}\n`);
 
   if (configured !== undefined) {
-    fs.mkdirSync(path.dirname(config.path), { recursive: true });
     writeWhole(config.path, configured);
   }
 
@@ -121,8 +123,8 @@ export function install({ host, project, release = thisRelease() }) {
 /**
  * Writes a file whole or not at all: into a file beside it, renamed over it
  * once written, so that a write that fails partway leaves it as it was. A
- * link is written through, to the file it names, made if it is not yet, and
- * the file keeps its permissions. A file with other names is written in
+ * link is written through, to the file it names, made with its folder if it
+ * is not yet, and the file keeps its permissions. A file with other names is written in
  * place: a new file would part it from them.
  */
 function writeWhole(file, content) {
@@ -133,6 +135,7 @@ function writeWhole(file, content) {
     return;
   }
   const temporary = `${target}.${process.pid}.tmp`;
+  fs.mkdirSync(path.dirname(target), { recursive: true });
   try {
     fs.writeFileSync(temporary, content);
     if (before) {
@@ -175,16 +178,25 @@ function checkWritable(file, shown) {
  * with its text, undefined while it does not exist.
  */
 function configFile(project, target) {
-  const texts = new Map(
-    target.configs.map((name) => {
-      const file = path.join(project, name);
-      return [name, fs.existsSync(file) ? fs.readFileSync(file, "utf8") : undefined];
-    }),
-  );
+  const texts = new Map(target.configs.map((name) => [name, readConfig(path.join(project, name), name)]));
   const relative = serverFile(target.servers, (name) => texts.get(name));
-  const file = path.join(project, relative);
-  checkWritable(file, relative);
-  return { relative, path: file, text: texts.get(relative) };
+  return { relative, path: path.join(project, relative), text: texts.get(relative) };
+}
+
+/**
+ * The text of a file the host reads its servers from, undefined while it does
+ * not exist. One that cannot be read is refused: the host would not read it
+ * either, and it may already list the server.
+ */
+function readConfig(file, shown) {
+  try {
+    return fs.readFileSync(file, "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      return undefined;
+    }
+    throw new Refusal(`${shown} cannot be read (${error.code ?? error.message}): make it a file you can read, then install again.`);
+  }
 }
 
 /**

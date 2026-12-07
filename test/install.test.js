@@ -174,6 +174,12 @@ test("a server file that is a link is written through it, made where it names no
   install({ project: dangling });
   assert.ok(fs.lstatSync(path.join(dangling, ".mcp.json")).isSymbolicLink());
   assert.ok(JSON.parse(read(dangling, "shared/mcp.json")).mcpServers.pharo);
+
+  // And the folder it names, when that is missing too.
+  const nowhere = temporaryProject(t);
+  symlinkOrSkip(t, path.join("missing", "mcp.json"), path.join(nowhere, ".mcp.json"));
+  install({ project: nowhere });
+  assert.ok(JSON.parse(read(nowhere, "missing/mcp.json")).mcpServers.pharo);
 });
 
 test("a server file keeps its permissions, and its other names their content", (t) => {
@@ -364,13 +370,33 @@ test("a host's JSON file keeps its other servers and keys, and the pharo entry w
   assert.match(after, /^ {4}"theme"/m);
 });
 
-test("a server file that holds the entry already is left as it is", (t) => {
+test("a server file that holds the entry already is left as it is, read-only or not", (t) => {
   const project = temporaryProject(t);
   const entry = { env: { PLEXUS_HOME: "/elsewhere" }, type: "stdio", command: "npx", args: serverCommand(release.plexus, { project: false }).slice(1) };
   const before = `{"mcpServers": {"pharo": ${JSON.stringify(entry)}}}`;
   write(project, ".cursor/mcp.json", before);
   install({ host: "cursor", project, release });
   assert.equal(read(project, ".cursor/mcp.json"), before);
+  const config = path.join(project, ".cursor/mcp.json");
+  fs.chmodSync(config, 0o444);
+  try {
+    install({ host: "cursor", project, release });
+    assert.equal(read(project, ".cursor/mcp.json"), before);
+  } finally {
+    fs.chmodSync(config, 0o644);
+  }
+});
+
+test("a server file the host reads that cannot be read is refused, and nothing is written", (t) => {
+  const project = temporaryProject(t);
+  write(project, "opencode.json", "{}\n");
+  fs.mkdirSync(path.join(project, "opencode.jsonc"));
+  assert.throws(
+    () => install({ host: "opencode", project, release }),
+    (error) => error instanceof Refusal && /^opencode\.jsonc cannot be read \(EISDIR\): make it a file you can read/.test(error.message),
+  );
+  assert.deepEqual(fs.readdirSync(project).sort(), ["opencode.json", "opencode.jsonc"]);
+  assert.equal(read(project, "opencode.json"), "{}\n");
 });
 
 test("a server file this cannot read is refused, with the entry to add, and nothing at all is written", (t) => {
