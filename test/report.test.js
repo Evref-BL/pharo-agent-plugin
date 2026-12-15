@@ -500,8 +500,8 @@ test("pharo-agent report holds what PLexus says of the images the session called
   );
   const run = reportIn(directory, project, ["--session", "aaaa"], { [pathName]: bin + path.delimiter + process.env[pathName] });
   assert.equal(run.status, 0, run.stderr);
-  const sections = pageData(path.join(directory, "home", reportsFolder, "report-aaaa1111.html")).evidence;
-  assert.deepEqual(sections.find((section) => section.title === "Images")?.facts.slice(0, 2), [
+  const sections = pageData(path.join(directory, "home", reportsFolder, "report-aaaa1111.html")).evidence ?? [];
+  assert.deepEqual(sections.find((section) => section.title === "Images")?.facts?.slice(0, 2), [
     ["In the project", "1"],
     ["Used while it ran", "copy"],
   ]);
