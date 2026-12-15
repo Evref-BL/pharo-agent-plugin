@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import zlib from "node:zlib";
+import { pageData } from "@evref-bl/coding-agent-timeline";
 import { evidence, installedPlugin, plexusPin, reportArguments, reportsFolder, runPlexus, runReport, whatFailed } from "../src/report.js";
 
 /** @import { ImageInfo, ImageLogs } from "@evref-bl/plexus" */
@@ -433,12 +433,6 @@ function reportIn(directory, cwd, args, env = {}) {
   });
 }
 
-/** The data a report's page holds, packed in it. */
-function pageData(page) {
-  const packed = fs.readFileSync(page, "utf8").split('<script type="text/plain" id="data">')[1];
-  return JSON.parse(zlib.gunzipSync(Buffer.from(packed.slice(0, packed.indexOf("</script>")), "base64")).toString("utf8"));
-}
-
 test("pharo-agent report writes a session's page in the home folder, not the project", (t) => {
   const directory = temporary(t);
   const project = path.join(directory, "project");
@@ -506,8 +500,8 @@ test("pharo-agent report holds what PLexus says of the images the session called
   );
   const run = reportIn(directory, project, ["--session", "aaaa"], { [pathName]: bin + path.delimiter + process.env[pathName] });
   assert.equal(run.status, 0, run.stderr);
-  const sections = pageData(path.join(directory, "home", reportsFolder, "report-aaaa1111.html")).evidence;
-  assert.deepEqual(sections.find((section) => section.title === "Images")?.facts.slice(0, 2), [
+  const sections = pageData(path.join(directory, "home", reportsFolder, "report-aaaa1111.html")).evidence ?? [];
+  assert.deepEqual(sections.find((section) => section.title === "Images")?.facts?.slice(0, 2), [
     ["In the project", "1"],
     ["Used while it ran", "copy"],
   ]);
