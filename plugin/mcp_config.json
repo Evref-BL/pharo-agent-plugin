@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "pharo": {
+      "command": "npx",
+      "args": [
+        "--yes",
+        "@evref-bl/plexus@1.11.1",
+        "mcp"
+      ],
+      "timeoutSeconds": 1800
+    }
+  }
+}

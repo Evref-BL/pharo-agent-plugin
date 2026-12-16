@@ -15,12 +15,15 @@ test("package and host manifests share the plugin identity", () => {
   const packageJson = readJson("package.json");
   const agentPlugin = readJson("plugin/plugin.json");
   const claudePlugin = readJson("plugin/.claude-plugin/plugin.json");
+  const antigravityPlugin = readJson("plugin/.antigravity-plugin/plugin.json");
 
   assert.equal(packageJson.name, "@evref-bl/pharo-agent");
   assert.equal(packageJson.repository.url, "git+https://github.com/Evref-BL/pharo-agent-plugin.git");
   assert.equal(agentPlugin.name, "pharo-agent");
   assert.equal(claudePlugin.name, agentPlugin.name);
   assert.equal(claudePlugin.version, agentPlugin.version);
+  assert.equal(antigravityPlugin.name, agentPlugin.name);
+  assert.equal(antigravityPlugin.version, agentPlugin.version);
   assert.equal(packageJson.version, agentPlugin.version);
 });
 
@@ -77,6 +80,20 @@ test("runs the PLexus it pins for Agent Plugins hosts, in the project Copilot na
   });
 });
 
+// Antigravity would take the Agent Plugin, whose server file cannot say how
+// long a call may run: it stops one after 3 minutes. Its own manifest, which
+// declares no schema, has it read mcp_config.json. It gives the project as
+// MCP roots.
+test("runs the PLexus it pins for Antigravity, with time for a long call", () => {
+  const plexus = readJson("package.json").devDependencies["@evref-bl/plexus"];
+  assert.equal(readJson("plugin/.antigravity-plugin/plugin.json").$schema, undefined);
+  assert.deepEqual(readJson("plugin/mcp_config.json"), {
+    mcpServers: {
+      pharo: { command: "npx", args: ["--yes", `@evref-bl/plexus@${plexus}`, "mcp"], timeoutSeconds: 1800 },
+    },
+  });
+});
+
 // The release workflow moves stable to a release once its tag exists, so the
 // marketplace never names a tag not made yet, nor serves main.
 test("the Claude Code marketplace installs the plugin's folder from stable", () => {
@@ -125,7 +142,16 @@ test("the plugin's page links PLexus's documentation as of the release it pins",
 // it: it holds only what a host reads.
 test("the plugin's folder holds only what a host reads", () => {
   const entries = fs.readdirSync(path.join(root, "plugin")).filter((name) => name !== ".DS_Store");
-  assert.deepEqual(entries.sort(), [".claude-plugin", ".mcp.json", "README.md", "mcp.json", "plugin.json", "skills"]);
+  assert.deepEqual(entries.sort(), [
+    ".antigravity-plugin",
+    ".claude-plugin",
+    ".mcp.json",
+    "README.md",
+    "mcp.json",
+    "mcp_config.json",
+    "plugin.json",
+    "skills",
+  ]);
 });
 
 // CI and the release train install from the lock, which the train refreshes

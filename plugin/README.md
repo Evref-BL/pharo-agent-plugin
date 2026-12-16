@@ -56,6 +56,12 @@ chat:
 /plugin install pharo-agent@evref-bl
 ```
 
+In Antigravity's CLI, run this, and again to update:
+
+```sh
+agy plugin install https://github.com/Evref-BL/pharo-agent-plugin/tree/stable/plugin
+```
+
 Other agent hosts take it through
 [its installer](https://github.com/Evref-BL/pharo-agent-plugin#other-agent-hosts).
 
