@@ -1,6 +1,6 @@
 {
   "name": "pharo-agent",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "description": "Create and run Pharo images, then browse, change, test and refactor their code live.",
   "author": {
     "name": "Evref-BL",
