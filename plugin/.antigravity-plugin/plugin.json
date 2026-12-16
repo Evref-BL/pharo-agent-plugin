@@ -1,0 +1,17 @@
+{
+  "name": "pharo-agent",
+  "version": "1.11.0",
+  "description": "Create and run Pharo images, then browse, change, test and refactor their code live.",
+  "author": {
+    "name": "Evref-BL",
+    "url": "https://github.com/Evref-BL"
+  },
+  "homepage": "https://github.com/Evref-BL/pharo-agent-plugin",
+  "repository": "https://github.com/Evref-BL/pharo-agent-plugin",
+  "license": "Apache-2.0",
+  "keywords": [
+    "pharo",
+    "smalltalk",
+    "mcp"
+  ]
+}
