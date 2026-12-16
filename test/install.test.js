@@ -369,11 +369,23 @@ const jsonHosts = {
   devin: { skills: ".agents/skills", file: ".devin/mcp_config.json", key: "mcpServers", entry: commandAndArgs(givenProject) },
   factory: { skills: ".agents/skills", file: ".factory/mcp.json", key: "mcpServers", entry: stdio(givenProject) },
   gemini: { skills: ".agents/skills", file: ".gemini/settings.json", key: "mcpServers", entry: commandAndArgs(givenProject) },
+  antigravity: {
+    skills: ".agents/skills",
+    file: ".agents/mcp_config.json",
+    key: "mcpServers",
+    entry: { ...commandAndArgs(givenProject), timeoutSeconds: 1800 },
+  },
   junie: { skills: ".agents/skills", file: ".junie/mcp/mcp.json", key: "mcpServers", entry: commandAndArgs(inProject) },
   kiro: { skills: ".kiro/skills", file: ".kiro/settings/mcp.json", key: "mcpServers", entry: commandAndArgs(givenProject) },
   qwen: { skills: ".agents/skills", file: ".qwen/settings.json", key: "mcpServers", entry: commandAndArgs(givenProject) },
   amp: { skills: ".agents/skills", file: ".amp/settings.json", key: "amp.mcpServers", entry: commandAndArgs(givenProject) },
   zed: { skills: ".agents/skills", file: ".zed/settings.json", key: "context_servers", entry: commandAndArgs(inProject) },
+  juggler: {
+    skills: ".agents/skills",
+    file: ".juggler/mcp.json",
+    key: "mcpServers",
+    entry: { transport: "stdio", ...commandAndArgs(givenProject) },
+  },
   [undefined]: { skills: ".agents/skills", file: ".mcp.json", key: "mcpServers", entry: stdio(givenProject) },
 };
 
