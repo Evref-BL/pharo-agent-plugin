@@ -60,6 +60,18 @@ the first time it starts there; until then the skills arrive without the
 server. Its entry waits up to 30 minutes for a call, as Claude Code does, where
 Codex gives up after one minute by default: tests and loads run longer.
 
+## From a terminal alone
+
+An agent without an MCP host runs
+[PLexus's commands](https://github.com/Evref-BL/PLexus/blob/main/docs/commands.md):
+
+```sh
+npx @evref-bl/plexus image create parser
+npx @evref-bl/plexus image start parser
+npx @evref-bl/plexus image call parser evaluate '{"code": "6 * 7"}'
+npx @evref-bl/plexus image stop parser
+```
+
 ## Report a problem
 
 When the Pharo tools misbehave in a Claude Code session, `report` builds the

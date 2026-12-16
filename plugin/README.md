@@ -24,6 +24,8 @@ into the images it creates.
   host runs with.
 - Network access to create an image: PLexus downloads its template and VM,
   and the image loads MCP from GitHub.
+- A home directory that can be written to: npm, PLexus and Pharo keep files
+  there.
 
 ## Installing
 
