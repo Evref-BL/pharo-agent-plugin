@@ -34,11 +34,13 @@ the server where its documentation says:
 | `devin` | `.agents/skills` | `.devin/mcp_config.json` |
 | `factory` | `.agents/skills` | `.factory/mcp.json` |
 | `gemini` | `.agents/skills` | `.gemini/settings.json` |
+| `antigravity` | `.agents/skills` | `.agents/mcp_config.json` |
 | `junie` | `.agents/skills` | `.junie/mcp/mcp.json` |
 | `kiro` | `.kiro/skills` | `.kiro/settings/mcp.json` |
 | `qwen` | `.agents/skills` | `.qwen/settings.json` |
 | `amp` | `.agents/skills` | `.amp/settings.json` |
 | `zed` | `.agents/skills` | `.zed/settings.json` |
+| `juggler` | `.agents/skills` | `.juggler/mcp.json` |
 
 It keeps everything else those files hold, skills of your own included, and
 leaves a file it cannot read, such as JSON with comments, to you, printing the
