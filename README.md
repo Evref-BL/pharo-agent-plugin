@@ -60,44 +60,15 @@ Codex gives up after one minute by default: tests and loads run longer.
 
 ## From a terminal alone
 
-An agent that has a terminal but no MCP host, as in some cloud sandboxes, makes
-and runs images with PLexus's commands and calls an image's tools over HTTP.
-In a sandbox whose home directory is read-only, set `HOME` to a directory it
-can write to first: npm, PLexus and Pharo keep files there.
-
-Create an image and start it, in the project's directory:
+An agent without an MCP host runs
+[PLexus's commands](https://github.com/Evref-BL/PLexus/blob/main/docs/commands.md):
 
 ```sh
-npx --yes @evref-bl/plexus@latest image create parser --project . --disposable
-npx --yes @evref-bl/plexus@latest image start parser --project .
+npx @evref-bl/plexus image create parser
+npx @evref-bl/plexus image start parser
+npx @evref-bl/plexus image call parser evaluate '{"code": "6 * 7"}'
+npx @evref-bl/plexus image stop parser
 ```
-
-The start answers with the image's URL, in `endpoint.url`. Call a tool there:
-
-```sh
-curl -s "$URL" \
-  -H 'Content-Type: application/json' \
-  -H 'Accept: application/json, text/event-stream' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"evaluate","arguments":{"code":"6 * 7"}}}'
-```
-
-```json
-{"jsonrpc":"2.0","result":{"content":[{"text":"42","type":"text"}]},"id":1}
-```
-
-The answer of a tool that failed holds `"isError":true`. The method
-`tools/list` gives the common tools with their arguments, and the tool
-`tool_search` finds the others, such as `repository_attach`, which attaches the
-project's repository to export code to it.
-
-Stop the image when the work is done, which deletes a disposable one:
-
-```sh
-npx --yes @evref-bl/plexus@latest image stop parser --project .
-```
-
-To keep an image, create it without `--disposable` and stop it with `--save`.
-The installer above writes the skills for such an agent too.
 
 ## Report a problem
 
