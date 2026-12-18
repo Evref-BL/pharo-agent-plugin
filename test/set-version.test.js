@@ -12,7 +12,6 @@ const files = [
   "plugin/plugin.json",
   "plugin/.claude-plugin/plugin.json",
   "plugin/.antigravity-plugin/plugin.json",
-  "plugin/skills/pharo-feedback/SKILL.md",
 ];
 
 test("set-version moves every reference to the release", () => {
@@ -26,10 +25,9 @@ test("set-version moves every reference to the release", () => {
     execFileSync(process.execPath, [path.join(root, "scripts", "set-version.mjs"), "0.1.1"], { cwd: directory });
 
     const read = (file) => fs.readFileSync(path.join(directory, file), "utf8");
-    for (const file of files.slice(0, 4)) {
+    for (const file of files) {
       assert.equal(JSON.parse(read(file)).version, "0.1.1", file);
     }
-    assert.match(read("plugin/skills/pharo-feedback/SKILL.md"), /`pharo-agent 0\.1\.1`/);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }

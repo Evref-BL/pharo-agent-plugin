@@ -79,7 +79,9 @@ error, trimmed, and reproduce with the smallest call or steps.
 
 Under the form's Version heading, give:
 
-- the plugin's release, `pharo-agent 1.13.0`;
+- the plugin's release: the `version` in its `plugin.json`, or the `release`
+  in the `.pharo-agent.json` that `pharo-agent install` wrote beside the
+  skills;
 - the image's Pharo version;
 - the Pharo MCP release the image holds, when `image_list` says it is older
   than the one new images get;

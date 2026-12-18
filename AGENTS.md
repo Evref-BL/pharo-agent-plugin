@@ -46,7 +46,7 @@ what the Pharo tools say of the machine as its evidence.
   skills, copies the hosts and runs `pin-plexus`. `update-timeline.yml` moves
   the timeline's pin to its latest release.
 - `scripts/set-version.mjs` moves every reference to the release: the
-  manifests and the feedback skill's version.
+  manifests.
 - The marketplaces install from `stable`, which the release workflow moves to
   a release once its tag exists.
 - A release is major when what the Versions section of `plugin/README.md`

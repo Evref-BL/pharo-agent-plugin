@@ -17,9 +17,3 @@ for (const file of manifests) {
   fs.writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
-// The feedback skill says which release a report is about.
-const skill = "plugin/skills/pharo-feedback/SKILL.md";
-const pattern = /(`pharo-agent )[^`]+(?=`)/;
-const content = fs.readFileSync(skill, "utf8");
-if (!pattern.test(content)) throw new Error("Feedback skill names no release.");
-fs.writeFileSync(skill, content.replace(pattern, `$1${version}`));

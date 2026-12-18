@@ -124,12 +124,6 @@ test("the timeline's pin moves on one branch, which the merge deletes", () => {
   assert.doesNotMatch(workflow, /--auto\b/);
 });
 
-test("feedback skill names the release it ships with", () => {
-  const packageJson = readJson("package.json");
-  const skill = fs.readFileSync(path.join(root, "plugin/skills/pharo-feedback/SKILL.md"), "utf8");
-  assert.ok(skill.includes(`\`pharo-agent ${packageJson.version}\``));
-});
-
 test("the plugin's page links PLexus's documentation as of the release it pins", () => {
   const plexus = readJson("package.json").devDependencies["@evref-bl/plexus"];
   const page = fs.readFileSync(path.join(root, "plugin/README.md"), "utf8");
