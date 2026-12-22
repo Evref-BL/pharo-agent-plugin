@@ -5,13 +5,15 @@ skills. `plugin/.mcp.json` runs the PLexus release the plugin pins with
 `npx`, in the project Claude Code names; `plugin/mcp.json` runs it for the
 hosts that read Agent Plugins, in the project VS Code's Copilot names in
 `COPILOT_SESSION_CWD`; the other hosts name none, so the server learns the
-project from them. `plugin/mcp_config.json` runs it for Antigravity, which
-reads that file for the manifest in `plugin/.antigravity-plugin`. The rest of
-the repository builds, tests and publishes it, with its code, run from npm
-with `npx`: the installer, `pharo-agent install`, which writes the skills and
+project from their MCP roots, or from the agent, as in Codex.
+`plugin/mcp_config.json` runs it for Antigravity, which reads that file for
+the manifest in `plugin/.antigravity-plugin`. The rest of the repository
+builds, tests and publishes it, with its code, run from npm with `npx`: the
+installer, `pharo-agent install`, which writes the skills and
 the server entry into a project for the hosts that cannot take the plugin,
-and `pharo-agent report`, coding-agent-timeline's report of a session with
-what the Pharo tools say of the machine as its evidence.
+and for Codex projects with calls longer than 5 minutes, when Codex stops a
+plugin's call; and `pharo-agent report`, coding-agent-timeline's report of a
+session with what the Pharo tools say of the machine as its evidence.
 
 ## Boundaries
 
