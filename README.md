@@ -2,9 +2,9 @@
 
 The Pharo Agent plugin is the [`plugin`](plugin) folder: [its
 page](plugin/README.md) describes it and says how to install it in Claude
-Code, VS Code and Antigravity. This repository also holds the installer that
-sets it up in other agent hosts, the command that reports a problem with the
-tools, and what builds, tests and releases them.
+Code, VS Code, Codex and Antigravity. This repository also holds the installer
+that sets it up in other agent hosts, the command that reports a problem with
+the tools, and what builds, tests and releases them.
 
 ## Other agent hosts
 
@@ -58,7 +58,10 @@ one that does not is asked for it by the server at the first call.
 Codex reads `.codex/config.toml` only in a project it trusts, which it asks
 the first time it starts there; until then the skills arrive without the
 server. Its entry waits up to 30 minutes for a call, as Claude Code does, where
-Codex gives up after one minute by default: tests and loads run longer.
+Codex gives up after 5 minutes by default: tests and loads can run longer.
+Codex also takes [the whole plugin](plugin/README.md#installing), with that
+default. Where you have the plugin, turn it off in the project, as its page
+says.
 
 ## From a terminal alone
 

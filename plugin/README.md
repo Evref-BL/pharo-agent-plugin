@@ -58,6 +58,27 @@ chat:
 /plugin install pharo-agent@evref-bl
 ```
 
+In Codex 0.179 or later:
+
+```sh
+codex plugin marketplace add Evref-BL/pharo-agent-plugin --ref stable
+codex plugin add pharo-agent@evref-bl
+```
+
+Codex updates the plugin when it starts. It does not tell the server which
+project you work in, so the server asks the agent at the first call.
+
+Codex stops a plugin's call after 5 minutes. In a project whose tests or loads
+run longer, run
+[the installer](https://github.com/Evref-BL/pharo-agent-plugin#other-agent-hosts),
+which allows 30 minutes, and turn the plugin off in that project's
+`.codex/config.toml`:
+
+```toml
+[plugins."pharo-agent@evref-bl"]
+enabled = false
+```
+
 In Antigravity's CLI, run this, and again to update:
 
 ```sh
