@@ -248,8 +248,23 @@ test("the server starts whatever npm files are in the folder npx is given in the
   fs.writeFileSync(path.join(instead, "package.json"), breaking["devEngines that refuse npm"]["package.json"]);
   for (const command of Object.values(commands)) {
     // No test writes at the root of a drive: its stand-in is given in its place.
-    assert.equal(command.filter((word) => word === "~//").length, 1);
-    await answersFor(command.map((word) => (word === "~//" ? instead : word)), place);
+    assert.equal(command.filter((word) => word === "--prefix=~//").length, 1);
+    await answersFor(command.map((word) => (word === "--prefix=~//" ? `--prefix=${instead}` : word)), place);
+  }
+});
+
+test("the server starts in a host that reads a word that starts with ~/ as a path in the home folder", async (t) => {
+  // The home folder is a project that breaks npx, should a host give it in the place of `~//`.
+  const { home, project } = scratch(t, "My Project");
+  for (const [file, text] of Object.entries(breaking["a PLexus checkout that is not built"])) {
+    fs.mkdirSync(path.dirname(path.join(home, file)), { recursive: true });
+    fs.writeFileSync(path.join(home, file), text);
+  }
+  putImage(home, "My Project");
+  for (const command of Object.values(commands)) {
+    // As VS Code does with every argument of a server.
+    const expanded = command.map((word) => word.replace(/^~(?=$|[/\\])/, () => home));
+    await answersFor(expanded, { home, project, env: { HOME: home, USERPROFILE: home, ...userSettings } });
   }
 });
 

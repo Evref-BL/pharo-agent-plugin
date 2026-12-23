@@ -6,8 +6,7 @@
       "command": "npx",
       "args": [
         "--yes",
-        "--prefix",
-        "~//",
+        "--prefix=~//",
         "--location=global",
         "--global=false",
         "@evref-bl/plexus@1.15.0",

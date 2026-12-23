@@ -45,14 +45,14 @@ session with what the Pharo tools say of the machine as its evidence.
   `plugin/.mcp.json`, `plugin/mcp.json`, `plugin/mcp_config.json`, the
   `pharo-tools-missing` skill and the plugin's page.
 - Every `npx` that is declared, documented or run here takes the options
-  of `outsideProject` in `src/npx.js`, with `~//` in quotes where a shell reads
-  it.
-  Without it, `npx` takes the project it runs in for its own: the project's
-  `.npmrc`, `package.json`, workspaces and `node_modules` stop the start or
-  change what runs, and Claude Code then skips the server in every session for
-  15 minutes. The folder must exist, whatever the host and the system, and
-  hold no project: npm reads `~//` as the root of the home folder's drive. It
-  costs the machine's own npm settings, as the plugin's page says.
+  of `outsideProject` in `src/npx.js`, with `"--prefix=~//"` in quotes where a
+  shell reads it, and never as two words: VS Code expands a word that starts
+  with `~/`. Without them, `npx` takes the project it runs in for its own: the
+  project's `.npmrc`, `package.json`, workspaces and `node_modules` stop the
+  start or change what runs, and Claude Code then skips the server in every
+  session for 15 minutes. The folder must exist, whatever the host and the
+  system, and hold no project: npm reads `~//` as the root of the home folder's
+  drive. It costs the machine's own npm settings, as the plugin's page says.
 - `src/start.cjs`, the command npm runs, must load on any Node a project may
   install: `npx` runs it on that one, and it moves to npm's own. The commands
   are in `src/cli.js`.

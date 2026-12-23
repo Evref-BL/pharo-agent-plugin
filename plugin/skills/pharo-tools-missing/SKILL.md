@@ -14,7 +14,7 @@ a client of your own: the commands below find the cause and reach the images.
 Run what the server runs, in the project's folder:
 
 ```sh
-npx --yes --prefix "~//" --location=global --global=false @evref-bl/plexus@1.15.0 --version
+npx --yes "--prefix=~//" --location=global --global=false @evref-bl/plexus@1.15.0 --version
 ```
 
 It prints a version when PLexus starts. The failure has passed, or comes from
@@ -47,10 +47,10 @@ Once that command prints a version, PLexus's commands do what the tools do.
 `--project .` names the project, so they reach the images the tools list:
 
 ```sh
-npx --yes --prefix "~//" --location=global --global=false @evref-bl/plexus@1.15.0 image list --project .
-npx --yes --prefix "~//" --location=global --global=false @evref-bl/plexus@1.15.0 image start <image> --project .
-npx --yes --prefix "~//" --location=global --global=false @evref-bl/plexus@1.15.0 image call <image> evaluate '{"code": "6 * 7"}' --project .
-npx --yes --prefix "~//" --location=global --global=false @evref-bl/plexus@1.15.0 image stop <image> --project .
+npx --yes "--prefix=~//" --location=global --global=false @evref-bl/plexus@1.15.0 image list --project .
+npx --yes "--prefix=~//" --location=global --global=false @evref-bl/plexus@1.15.0 image start <image> --project .
+npx --yes "--prefix=~//" --location=global --global=false @evref-bl/plexus@1.15.0 image call <image> evaluate '{"code": "6 * 7"}' --project .
+npx --yes "--prefix=~//" --location=global --global=false @evref-bl/plexus@1.15.0 image stop <image> --project .
 ```
 
 `image --help` lists the others. A stop does not save, unless `--save` says
