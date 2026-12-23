@@ -220,6 +220,10 @@ them. Only this leaves it:
   22.15 or later too. When it is older, start the agent in a worktree without
   `node_modules`. `pharo-agent install` and `pharo-agent report` run on npm's
   own Node there.
+- **An `npm install` that Pharo code runs does not reach the project.** An
+  image inherits the server's npm options, with which npm installs for the
+  whole machine. Run npm outside the image, or without the variables
+  `npm_config_location` and `npm_config_prefix`.
 - **An image takes no calls, or a stop lost changes.** Ask the agent to
   recover it: the `pharo-mcp-recovery` skill keeps the image's files, logs
   and change history before it restarts or replaces it.
