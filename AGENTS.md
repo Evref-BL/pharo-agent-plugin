@@ -20,16 +20,17 @@ session with what the Pharo tools say of the machine as its evidence.
 - PLexus owns images and the server: the image tools, passing calls to an
   image, the server's instructions to the host, and its telemetry.
 - MCP owns the tools inside an image, the Pharo guidance and what each agent
-  host reads. The `pharo-*` skills here, apart from `pharo-feedback`, are
-  copies built from the pinned `@evref-bl/pharo-mcp` by `npm run skills`, and
-  `src/hosts.js` and `src/host-config.js` are its hosts module and the editor
-  that adds a server to a host's file, copied by `npm run hosts`. Fix them in
-  MCP; never edit a copy.
+  host reads. The `pharo-*` skills here, apart from `pharo-feedback` and
+  `pharo-tools-missing`, are copies built from the pinned
+  `@evref-bl/pharo-mcp` by `npm run skills`, and `src/hosts.js` and
+  `src/host-config.js` are its hosts module and the editor that adds a server
+  to a host's file, copied by `npm run hosts`. Fix them in MCP; never edit a
+  copy.
 - coding-agent-timeline owns the report: reading the session, blanking it,
   and its page. It names no tool; `src/report.js` gives it the evidence.
 - This repository owns the manifests, the marketplaces, the server
-  declaration, the `pharo-feedback` skill, the report's evidence and the
-  release.
+  declaration, the `pharo-feedback` and `pharo-tools-missing` skills, the
+  report's evidence and the release.
 
 ## Rules
 
@@ -41,8 +42,15 @@ session with what the Pharo tools say of the machine as its evidence.
   dependency the commands load, for `report`. `npx` resolves PLexus's own dependencies within
   its ranges when a user first starts a release. `package.json` is the one
   place the PLexus pin is written; `npm run pin-plexus` moves it into
-  `plugin/.mcp.json`, `plugin/mcp.json`, `plugin/mcp_config.json` and the
-  plugin's page.
+  `plugin/.mcp.json`, `plugin/mcp.json`, `plugin/mcp_config.json`, the
+  `pharo-tools-missing` skill and the plugin's page.
+- Every `npx` that is declared, documented or run here takes `--prefix ~/..`.
+  Without it, `npx` takes the project it runs in for its own: the project's
+  `.npmrc`, `package.json`, workspaces and `node_modules` stop the start or
+  change what runs, and Claude Code then skips the server in every session for
+  15 minutes. The folder must exist, whatever the host and the system, and
+  only npm expands `~/`. It costs the machine's own npm settings, as the
+  plugin's page says.
 - The `@evref-bl/pharo-mcp` pin is the MCP release PLexus loads into the
   images it creates. `update-plexus.yml` moves both pins, rebuilds the
   skills, copies the hosts and runs `pin-plexus`. `update-timeline.yml` moves
@@ -62,7 +70,8 @@ session with what the Pharo tools say of the machine as its evidence.
 ## Validation
 
 - `npm test`. It never starts a Pharo image: the server test starts the
-  declared server on a store of its own, where no image runs.
+  declared server with `npx`, on a store of its own, where no image runs. The
+  first run needs npm's registry, from which `npx` fetches PLexus.
 - `npm run check` type-checks the report and its tests, which read PLexus's
   answers, against the types PLexus publishes: a file it checks says
   `// @ts-check`, and `tsconfig.json` names where it starts.

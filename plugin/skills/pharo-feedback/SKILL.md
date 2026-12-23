@@ -107,7 +107,7 @@ issue, link it or upload it anywhere.
 Build it with:
 
 ```sh
-npx --yes @evref-bl/pharo-agent@latest report --session latest --keep details,fails
+npx --yes --prefix ~/.. @evref-bl/pharo-agent@latest report --session latest --keep details,fails
 ```
 
 It writes the page in the `pharo-agent-reports` folder of the user's home

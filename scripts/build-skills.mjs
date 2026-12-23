@@ -16,7 +16,7 @@ import { templateDirectory } from "@evref-bl/pharo-mcp";
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 /** The skills this repository writes itself; every other directory of plugin/skills/ is built. */
-export const ownSkills = ["pharo-feedback"];
+export const ownSkills = ["pharo-feedback", "pharo-tools-missing"];
 
 /**
  * Writes each of pharo-mcp's `pharo-skills` into `skillsDirectory` as it is.

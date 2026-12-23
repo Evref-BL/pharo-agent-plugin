@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { defaultPharoMcpVersion } from "@evref-bl/plexus";
+import { ownSkills } from "../scripts/build-skills.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -130,6 +131,26 @@ test("the plugin's page links PLexus's documentation as of the release it pins",
   const links = [...page.matchAll(/Evref-BL\/PLexus\/(?:blob|tree)\/([^/\s)]+)/g)].map((match) => match[1]);
   assert.ok(links.length > 0);
   for (const ref of links) assert.equal(ref, `v${plexus}`);
+});
+
+// npx reads the npm files of the project it runs in, which stop a command or
+// change what it runs, unless it is given another folder to read them in.
+test("every npx command the pages and skills give keeps the project's npm files out", () => {
+  const skills = ownSkills.map((name) => `plugin/skills/${name}/SKILL.md`);
+  for (const page of ["README.md", "plugin/README.md", ...skills]) {
+    const text = fs.readFileSync(path.join(root, page), "utf8");
+    for (const [command] of text.matchAll(/^ *npx .*$/gm)) {
+      assert.match(command, /^ *npx (--yes )?--prefix ~\/\.\. @evref-bl\//, page);
+    }
+  }
+});
+
+test("the skill for when the server does not start runs the release the server does", () => {
+  const plexus = readJson("package.json").devDependencies["@evref-bl/plexus"];
+  const skill = fs.readFileSync(path.join(root, "plugin/skills/pharo-tools-missing/SKILL.md"), "utf8");
+  const named = [...skill.matchAll(/@evref-bl\/plexus@(\S+)/g)].map((match) => match[1]);
+  assert.ok(named.length > 0);
+  for (const version of named) assert.equal(version, plexus);
 });
 
 // The plugin directory scans plugin/ alone, and a host installs nothing into

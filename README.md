@@ -14,8 +14,12 @@ project by the plugin's installer. Run it in the project's directory, [where
 you start the agent](plugin/README.md#where-to-start-the-agent):
 
 ```sh
-npx --yes @evref-bl/pharo-agent@latest install
+npx --yes --prefix ~/.. @evref-bl/pharo-agent@latest install
 ```
+
+`--prefix ~/..` keeps `npx` from reading the project's npm files, such as its
+`.npmrc`, which could stop the command or change what it runs. The commands
+on this page and the server the installer declares all take it.
 
 It copies the skills into `.agents/skills` and adds the `pharo` server,
 running the PLexus the release pins, to `.mcp.json`, which most hosts read.
@@ -69,10 +73,10 @@ An agent without an MCP host runs
 [PLexus's commands](https://github.com/Evref-BL/PLexus/blob/main/docs/commands.md):
 
 ```sh
-npx @evref-bl/plexus image create parser
-npx @evref-bl/plexus image start parser
-npx @evref-bl/plexus image call parser evaluate '{"code": "6 * 7"}'
-npx @evref-bl/plexus image stop parser
+npx --prefix ~/.. @evref-bl/plexus image create parser
+npx --prefix ~/.. @evref-bl/plexus image start parser
+npx --prefix ~/.. @evref-bl/plexus image call parser evaluate '{"code": "6 * 7"}'
+npx --prefix ~/.. @evref-bl/plexus image stop parser
 ```
 
 ## Report a problem
@@ -81,8 +85,8 @@ When the Pharo tools misbehave in a Claude Code session, `report` builds the
 page of that session, from which you export the report for the maintainers:
 
 ```sh
-npx --yes @evref-bl/pharo-agent@latest report                    # the recent sessions
-npx --yes @evref-bl/pharo-agent@latest report --session latest   # the last one
+npx --yes --prefix ~/.. @evref-bl/pharo-agent@latest report                    # the recent sessions
+npx --yes --prefix ~/.. @evref-bl/pharo-agent@latest report --session latest   # the last one
 ```
 
 It writes the page in the `pharo-agent-reports` folder of your home folder,
