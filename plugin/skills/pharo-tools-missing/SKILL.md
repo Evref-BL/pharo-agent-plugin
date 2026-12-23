@@ -34,9 +34,8 @@ Otherwise its last lines say why:
 - `E401`, `E403`, `E404`, `ETARGET`: the registry in the user's npm settings
   does not serve this release. `npx` reads `~/.npmrc` and the `npm_config_*`
   variables, not the project's `.npmrc`.
-- An error in PLexus's own code: it runs on a Node older than 22.15. When the
-  project has `node_modules/.bin/node`, it runs on that one: run the commands
-  from the home folder, and name the project by its path after `--project`.
+- "PLexus needs Node.js" names the Node it found, which is too old: npm runs
+  on that one too.
 
 Tell the user what you found and what would fix it. Change nothing in their
 npm settings or their Node unasked.
