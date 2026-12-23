@@ -56,7 +56,7 @@ test("runs the PLexus it pins, in the project Claude Code names", () => {
     mcpServers: {
       pharo: {
         command: "npx",
-        args: ["--yes", `@evref-bl/plexus@${plexus}`, "mcp", "--project-env", "CLAUDE_PROJECT_DIR"],
+        args: ["--yes", "--prefix", "~/..", `@evref-bl/plexus@${plexus}`, "mcp", "--project-env", "CLAUDE_PROJECT_DIR"],
       },
     },
   });
@@ -74,7 +74,7 @@ test("runs the PLexus it pins for Agent Plugins hosts, in the project Copilot na
       pharo: {
         type: "stdio",
         command: "npx",
-        args: ["--yes", `@evref-bl/plexus@${plexus}`, "mcp", "--project-env", "COPILOT_SESSION_CWD"],
+        args: ["--yes", "--prefix", "~/..", `@evref-bl/plexus@${plexus}`, "mcp", "--project-env", "COPILOT_SESSION_CWD"],
       },
     },
   });
@@ -89,7 +89,7 @@ test("runs the PLexus it pins for Antigravity, with time for a long call", () =>
   assert.equal(readJson("plugin/.antigravity-plugin/plugin.json").$schema, undefined);
   assert.deepEqual(readJson("plugin/mcp_config.json"), {
     mcpServers: {
-      pharo: { command: "npx", args: ["--yes", `@evref-bl/plexus@${plexus}`, "mcp"], timeoutSeconds: 1800 },
+      pharo: { command: "npx", args: ["--yes", "--prefix", "~/..", `@evref-bl/plexus@${plexus}`, "mcp"], timeoutSeconds: 1800 },
     },
   });
 });

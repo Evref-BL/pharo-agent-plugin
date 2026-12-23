@@ -1,8 +1,19 @@
 // @ts-check
 import { spawnSync } from "node:child_process";
 
+/**
+ * What keeps the project npx runs in out of what it runs. npx takes the
+ * folder it finds a package.json or node_modules in for its own: the npm
+ * settings, the workspaces and the packages there decide what starts, or stop
+ * it. With a prefix, that folder is the prefix instead, and the command still
+ * runs in the project. npm refuses a prefix that does not exist, and hosts
+ * expand no variable they all know, so it is the folder that holds the home
+ * folder, which npm itself finds from `~/`.
+ */
+export const outsideProject = ["--prefix", "~/.."];
+
 /** A word a command line takes as it is, with no space, quote or shell character in it. */
-const word = /^[\w@./:+=-]+$/;
+const word = /^[\w@./:+=~-]+$/;
 
 /**
  * What `npx` answers for `args`, run as spawnSync runs it with `options`.

@@ -8,7 +8,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { report } from "@evref-bl/coding-agent-timeline";
 import { thisRelease } from "./install.js";
-import { npx } from "./npx.js";
+import { npx, outsideProject } from "./npx.js";
 
 /** @import { ImageInfo, ImageLogs, ImageMcp } from "@evref-bl/plexus" */
 
@@ -359,7 +359,7 @@ export function runPlexus(version, project, args) {
   // goes in a variable, and the command runs in the home folder: the
   // session's may be gone, or a share that a Windows shell cannot start in,
   // and its path may hold any character.
-  const run = npx(["--yes", "--prefer-offline", `@evref-bl/plexus@${version}`, ...args, "--project-env", projectVariable], {
+  const run = npx(["--yes", ...outsideProject, "--prefer-offline", `@evref-bl/plexus@${version}`, ...args, "--project-env", projectVariable], {
     omit: ["PLEXUS_SCOPE"],
     add: { [projectVariable]: project },
     cwd: os.homedir(),

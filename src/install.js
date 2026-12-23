@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { addServerEntry, ServerEntryRefusal, serverFile } from "./host-config.js";
 import { hosts as mcpHosts } from "./hosts.js";
+import { outsideProject } from "./npx.js";
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -63,7 +64,7 @@ export function thisRelease(root = packageRoot) {
  * the project, else in the project the host gives.
  */
 export function serverCommand(plexus, { project = true } = {}) {
-  return ["npx", "--yes", `@evref-bl/plexus@${plexus}`, "mcp", ...(project ? ["--project", "."] : [])];
+  return ["npx", "--yes", ...outsideProject, `@evref-bl/plexus@${plexus}`, "mcp", ...(project ? ["--project", "."] : [])];
 }
 
 /**

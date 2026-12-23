@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { anyHost, hosts, install, Refusal, skillsDirectory, thisRelease } from "./install.js";
-import { npx } from "./npx.js";
+import { npx, outsideProject } from "./npx.js";
 
 const usage = `Usage: pharo-agent install [--host <${Object.keys(hosts).join("|")}>]
        pharo-agent report [--session ID] [options]
@@ -94,7 +94,7 @@ async function main(argv) {
  * without the server until its lock went stale.
  */
 function fetchPlexus(version) {
-  const fetched = npx(["--yes", `@evref-bl/plexus@${version}`, "--version"], { encoding: "utf8", timeout: 300_000 });
+  const fetched = npx(["--yes", ...outsideProject, `@evref-bl/plexus@${version}`, "--version"], { encoding: "utf8", timeout: 300_000 });
   return fetched.status === 0
     ? `  npx: PLexus ${version} fetched, so the first session starts at once`
     : `  npx: PLexus ${version} could not be fetched now; the first session fetches it`;
