@@ -158,7 +158,8 @@ declaration and skills. The server is the PLexus release the plugin pins,
 which `npx` fetches at its first start, with the latest dependencies PLexus's
 ranges allow, and runs. It runs that release whatever npm files the project
 has: `--prefix ~//`, in the declaration, has `npx` look for them at the root
-of the drive your home folder is on instead. PLexus runs the Pharo VMs it
+of the drive your home folder is on instead, and `--location=global
+--global=false` has it skip the `.npmrc` there too. PLexus runs the Pharo VMs it
 downloads; the `pharo-ci-repro` skill runs Docker.
 
 PLexus talks to the images it starts over `127.0.0.1` only. Beyond that, the
@@ -203,7 +204,7 @@ them. Only this leaves it:
   missing, or run the server's command yourself, which prints npm's error:
 
   ```sh
-  npx --yes --prefix "~//" @evref-bl/plexus@1.15.0 --version
+  npx --yes --prefix "~//" --location=global --global=false @evref-bl/plexus@1.15.0 --version
   ```
 
   In Claude Code, `/mcp` shows the server's state and connects it again.

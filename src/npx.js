@@ -10,8 +10,17 @@ import { spawnSync } from "node:child_process";
  * root of the drive the home folder is on: npm reads what follows `~/` as a
  * path from the home folder, and `/` leads to that root. A plain `/` would be
  * the project itself on Windows, when a drive letter stands for the project.
+ * A location of `global` has npm leave out the .npmrc and the devEngines at
+ * that root too, and `--global=false`, which must come after it, has npx still
+ * install into its own cache. npx would take the package for the value of a
+ * `--no-global`.
  */
-export const outsideProject = ["--prefix", "~//"];
+export const outsideProject = ["--prefix", "~//", "--location=global", "--global=false"];
+
+/** `command` as a line for a shell, which would read `~//` as the home folder. */
+export function commandLine(command) {
+  return command.map((word) => (word.startsWith("~") ? `"${word}"` : word)).join(" ");
+}
 
 /** A word a command line takes as it is, with no space, quote or shell character in it. */
 const word = /^[\w@./:+=~-]+$/;

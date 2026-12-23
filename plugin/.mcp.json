@@ -6,6 +6,8 @@
         "--yes",
         "--prefix",
         "~//",
+        "--location=global",
+        "--global=false",
         "@evref-bl/plexus@1.15.0",
         "mcp",
         "--project-env",

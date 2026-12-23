@@ -44,16 +44,18 @@ session with what the Pharo tools say of the machine as its evidence.
   place the PLexus pin is written; `npm run pin-plexus` moves it into
   `plugin/.mcp.json`, `plugin/mcp.json`, `plugin/mcp_config.json`, the
   `pharo-tools-missing` skill and the plugin's page.
-- Every `npx` that is declared, documented or run here takes `--prefix ~//`,
-  in quotes where a shell reads it.
+- Every `npx` that is declared, documented or run here takes the options
+  of `outsideProject` in `src/npx.js`, with `~//` in quotes where a shell reads
+  it.
   Without it, `npx` takes the project it runs in for its own: the project's
   `.npmrc`, `package.json`, workspaces and `node_modules` stop the start or
   change what runs, and Claude Code then skips the server in every session for
   15 minutes. The folder must exist, whatever the host and the system, and
   hold no project: npm reads `~//` as the root of the home folder's drive. It
   costs the machine's own npm settings, as the plugin's page says.
-- `src/cli.js` must load on any Node a project may install: `npx` runs it on
-  that one, and it moves to npm's own. The commands are in `src/main.js`.
+- `src/start.cjs`, the command npm runs, must load on any Node a project may
+  install: `npx` runs it on that one, and it moves to npm's own. The commands
+  are in `src/cli.js`.
 - The `@evref-bl/pharo-mcp` pin is the MCP release PLexus loads into the
   images it creates. `update-plexus.yml` moves both pins, rebuilds the
   skills, copies the hosts and runs `pin-plexus`. `update-timeline.yml` moves

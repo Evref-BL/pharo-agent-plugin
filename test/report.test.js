@@ -327,7 +327,7 @@ test("PLexus runs through npx in the home folder, for the project its variable n
   // An answer past the default megabyte is read whole.
   assert.equal(long.length, 2 ** 21);
   assert.deepEqual(answer, {
-    args: ["--yes", "--prefix", "~//", "--prefer-offline", "@evref-bl/plexus@1.9.0", "image", "list", "--project-env", "PHARO_AGENT_REPORT_PROJECT"],
+    args: ["--yes", "--prefix", "~//", "--location=global", "--global=false", "--prefer-offline", "@evref-bl/plexus@1.9.0", "image", "list", "--project-env", "PHARO_AGENT_REPORT_PROJECT"],
     project,
     cwd: fs.realpathSync(os.homedir()),
   });

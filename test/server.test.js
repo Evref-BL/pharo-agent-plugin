@@ -7,6 +7,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { serverCommand, thisRelease } from "../src/install.js";
+import { commandLine } from "../src/npx.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { plexus } = thisRelease();
@@ -58,6 +59,12 @@ const breaking = {
   "Node options of its own": { "package.json": json({ name: "app" }), ".npmrc": "node-options=--require=./no-such-setup.cjs\n" },
   "releases of before a date": { "package.json": json({ name: "app" }), ".npmrc": "before=2020-01-01\n" },
   "npm set to run in every workspace": { "package.json": json({ name: "app" }), ".npmrc": "workspaces=true\n" },
+};
+
+/** The npm settings and cache of the user who runs the tests, for a server with another home folder. */
+const userSettings = {
+  npm_config_userconfig: path.join(os.homedir(), ".npmrc"),
+  ...(process.platform !== "win32" && { npm_config_cache: path.join(os.homedir(), ".npm") }),
 };
 
 /** A folder of its own for a test, removed after it, with a project of the given name and files. */
@@ -219,9 +226,7 @@ for (const [name, command] of Object.entries(commands)) {
     }
     fs.mkdirSync(place.home);
     putImage(place.home, "My Project");
-    // npm keeps the settings and the cache of the user who runs the tests.
-    const user = { npm_config_userconfig: path.join(os.homedir(), ".npmrc"), ...(process.platform !== "win32" && { npm_config_cache: path.join(os.homedir(), ".npm") }) };
-    await answersFor(command, { ...place, env: { HOME: place.home, USERPROFILE: place.home, ...user } });
+    await answersFor(command, { ...place, env: { HOME: place.home, USERPROFILE: place.home, ...userSettings } });
   });
 }
 
@@ -233,4 +238,29 @@ test("the server starts in a project a drive letter stands for", { skip: process
   await withServer(commands["plugin/.mcp.json"], { home, project: `${drive}\\` }, async (_ask, { serverInfo }) => {
     assert.deepEqual([serverInfo.name, serverInfo.version], ["plexus", plexus]);
   });
+});
+
+test("the server starts whatever npm files are in the folder npx is given in the project's place", async (t) => {
+  const place = scratch(t, "My Project");
+  putImage(place.home, "My Project");
+  const instead = path.dirname(place.project);
+  fs.writeFileSync(path.join(instead, ".npmrc"), noRegistry);
+  fs.writeFileSync(path.join(instead, "package.json"), breaking["devEngines that refuse npm"]["package.json"]);
+  for (const command of Object.values(commands)) {
+    // No test writes at the root of a drive: its stand-in is given in its place.
+    assert.equal(command.filter((word) => word === "~//").length, 1);
+    await answersFor(command.map((word) => (word === "~//" ? instead : word)), place);
+  }
+});
+
+test("the command an install prints starts the server from a shell", { skip: process.platform === "win32" && "no sh" }, async (t) => {
+  const { home, project } = scratch(t, "My Project");
+  // A shell that expanded `~//` would give npx this home folder.
+  for (const [file, text] of Object.entries(breaking["a PLexus checkout that is not built"])) {
+    fs.mkdirSync(path.dirname(path.join(home, file)), { recursive: true });
+    fs.writeFileSync(path.join(home, file), text);
+  }
+  putImage(home, "My Project");
+  const printed = commandLine(serverCommand(plexus, { project: false }));
+  await answersFor(["sh", "-c", printed], { home, project, env: { HOME: home, ...userSettings } });
 });

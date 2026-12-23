@@ -18,7 +18,7 @@ const url = "http://127.0.0.1:4000";
 /** The table an install writes for Codex. */
 const codexTable = `[mcp_servers.pharo]
 command = "npx"
-args = ["--yes", "--prefix", "~//", "@evref-bl/plexus@9.9.9", "mcp", "--project", "."]
+args = ["--yes", "--prefix", "~//", "--location=global", "--global=false", "@evref-bl/plexus@9.9.9", "mcp", "--project", "."]
 startup_timeout_sec = 60
 tool_timeout_sec = 1800
 `;
@@ -48,7 +48,7 @@ test("the hosts and the server entry's editor are the pinned pharo-mcp's, as npm
 test("the server entry runs the PLexus the release pins, in the project", () => {
   const release = thisRelease();
   assert.equal(release.plexus, JSON.parse(read(root, "package.json")).devDependencies["@evref-bl/plexus"]);
-  assert.deepEqual(serverCommand(release.plexus), ["npx", "--yes", "--prefix", "~//", `@evref-bl/plexus@${release.plexus}`, "mcp", "--project", "."]);
+  assert.deepEqual(serverCommand(release.plexus), ["npx", "--yes", "--prefix", "~//", "--location=global", "--global=false", `@evref-bl/plexus@${release.plexus}`, "mcp", "--project", "."]);
 });
 
 test("Codex gets a pharo table, after what the file already holds, waiting as long as Claude Code", (t) => {
@@ -79,7 +79,7 @@ test("Codex's pharo server over HTTP becomes the release's command, every other 
     "",
     "[mcp_servers.pharo]",
     'command = "npx"',
-    'args = ["--yes", "--prefix", "~//", "@evref-bl/plexus@9.9.9", "mcp", "--project", "."]',
+    'args = ["--yes", "--prefix", "~//", "--location=global", "--global=false", "@evref-bl/plexus@9.9.9", "mcp", "--project", "."]',
     "startup_timeout_sec = 60",
     "tool_timeout_sec = 99 # tests run long",
     ...rest,
@@ -104,7 +104,7 @@ test("Codex's pharo server of an earlier release runs this one's PLexus, its env
     [
       '[mcp_servers."pharo"]',
       'command = "npx"',
-      'args = ["--yes", "--prefix", "~//", "@evref-bl/plexus@9.9.9", "mcp", "--project", "."]',
+      'args = ["--yes", "--prefix", "~//", "--location=global", "--global=false", "@evref-bl/plexus@9.9.9", "mcp", "--project", "."]',
       "tool_timeout_sec = 1800",
       "startup_timeout_sec = 120",
       ...env,
@@ -488,7 +488,7 @@ test("the command installs for any host with no --host, and says what a host sti
   assert.equal(any.status, 0, any.stderr);
   assert.equal(any.stderr, "");
   assert.match(any.stdout, /^Installed pharo-agent .* for any host in /);
-  assert.match(any.stdout, /as a local command: npx --yes --prefix ~\/\/ @evref-bl\/plexus@\S+ mcp$/m);
+  assert.match(any.stdout, /as a local command: npx --yes --prefix "~\/\/" --location=global --global=false @evref-bl\/plexus@\S+ mcp$/m);
   assert.ok(fs.existsSync(path.join(project, ".agents/skills/.pharo-agent.json")));
 
   const amp = run("install", "--host", "Amp");
