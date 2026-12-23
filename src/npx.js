@@ -6,11 +6,12 @@ import { spawnSync } from "node:child_process";
  * folder it finds a package.json or node_modules in for its own: the npm
  * settings, the workspaces and the packages there decide what starts, or stop
  * it. With a prefix, that folder is the prefix instead, and the command still
- * runs in the project. npm refuses a prefix that does not exist, and hosts
- * expand no variable they all know, so it is the folder that holds the home
- * folder, which npm itself finds from `~/`.
+ * runs in the project. npm refuses a prefix that does not exist, so it is the
+ * root of the drive the home folder is on: npm reads what follows `~/` as a
+ * path from the home folder, and `/` leads to that root. A plain `/` would be
+ * the project itself on Windows, when a drive letter stands for the project.
  */
-export const outsideProject = ["--prefix", "~/.."];
+export const outsideProject = ["--prefix", "~//"];
 
 /** A word a command line takes as it is, with no space, quote or shell character in it. */
 const word = /^[\w@./:+=~-]+$/;

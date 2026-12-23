@@ -157,8 +157,8 @@ Installing the plugin installs nothing: its folder holds manifests, a server
 declaration and skills. The server is the PLexus release the plugin pins,
 which `npx` fetches at its first start, with the latest dependencies PLexus's
 ranges allow, and runs. It runs that release whatever npm files the project
-has: `--prefix ~/..`, in the declaration, has `npx` look for them in the
-folder that holds your home folder instead. PLexus runs the Pharo VMs it
+has: `--prefix ~//`, in the declaration, has `npx` look for them at the root
+of the drive your home folder is on instead. PLexus runs the Pharo VMs it
 downloads; the `pharo-ci-repro` skill runs Docker.
 
 PLexus talks to the images it starts over `127.0.0.1` only. Beyond that, the
@@ -203,7 +203,7 @@ them. Only this leaves it:
   missing, or run the server's command yourself, which prints npm's error:
 
   ```sh
-  npx --yes --prefix ~/.. @evref-bl/plexus@1.15.0 --version
+  npx --yes --prefix "~//" @evref-bl/plexus@1.15.0 --version
   ```
 
   In Claude Code, `/mcp` shows the server's state and connects it again.
@@ -217,7 +217,8 @@ them. Only this leaves it:
 - **The project installs Node as a package.** In a project with npm's `node`
   package in its `node_modules`, the server runs on that Node, which must be
   22.15 or later too. When it is older, start the agent in a worktree without
-  `node_modules`.
+  `node_modules`. `pharo-agent install` and `pharo-agent report` run on npm's
+  own Node there.
 - **An image takes no calls, or a stop lost changes.** Ask the agent to
   recover it: the `pharo-mcp-recovery` skill keeps the image's files, logs
   and change history before it restarts or replaces it.

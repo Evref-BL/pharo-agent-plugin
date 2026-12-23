@@ -14,7 +14,7 @@ a client of your own: the commands below find the cause and reach the images.
 Run what the server runs, in the project's folder:
 
 ```sh
-npx --yes --prefix ~/.. @evref-bl/plexus@1.15.0 --version
+npx --yes --prefix "~//" @evref-bl/plexus@1.15.0 --version
 ```
 
 It prints a version when PLexus starts. The failure has passed, or comes from
@@ -34,7 +34,9 @@ Otherwise its last lines say why:
 - `E401`, `E403`, `E404`, `ETARGET`: the registry in the user's npm settings
   does not serve this release. `npx` reads `~/.npmrc` and the `npm_config_*`
   variables, not the project's `.npmrc`.
-- An error in PLexus's own code: `node --version` may be older than 22.15.
+- An error in PLexus's own code: it runs on a Node older than 22.15. When the
+  project has `node_modules/.bin/node`, it runs on that one: run the commands
+  from the home folder, and name the project by its path after `--project`.
 
 Tell the user what you found and what would fix it. Change nothing in their
 npm settings or their Node unasked.
@@ -45,10 +47,10 @@ Once that command prints a version, PLexus's commands do what the tools do.
 `--project .` names the project, so they reach the images the tools list:
 
 ```sh
-npx --yes --prefix ~/.. @evref-bl/plexus@1.15.0 image list --project .
-npx --yes --prefix ~/.. @evref-bl/plexus@1.15.0 image start <image> --project .
-npx --yes --prefix ~/.. @evref-bl/plexus@1.15.0 image call <image> evaluate '{"code": "6 * 7"}' --project .
-npx --yes --prefix ~/.. @evref-bl/plexus@1.15.0 image stop <image> --project .
+npx --yes --prefix "~//" @evref-bl/plexus@1.15.0 image list --project .
+npx --yes --prefix "~//" @evref-bl/plexus@1.15.0 image start <image> --project .
+npx --yes --prefix "~//" @evref-bl/plexus@1.15.0 image call <image> evaluate '{"code": "6 * 7"}' --project .
+npx --yes --prefix "~//" @evref-bl/plexus@1.15.0 image stop <image> --project .
 ```
 
 `image --help` lists the others. A stop does not save, unless `--save` says

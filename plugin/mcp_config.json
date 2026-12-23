@@ -5,7 +5,7 @@
       "args": [
         "--yes",
         "--prefix",
-        "~/..",
+        "~//",
         "@evref-bl/plexus@1.15.0",
         "mcp"
       ],

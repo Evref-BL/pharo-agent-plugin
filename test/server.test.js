@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -101,9 +101,9 @@ function withoutPackages(folders) {
  * there does, with the project in the variables Claude Code and Copilot set.
  * npx runs with the user's settings and PATH, without what the npm that runs
  * the tests adds to them. PLexus keeps its files in `home`, away from the
- * images and the settings a user has.
+ * images and the settings a user has. `env` sets other variables.
  */
-function startServer([command, ...args], { home, project }) {
+function startServer([command, ...args], { home, project, env = {} }) {
   const environment = Object.fromEntries(
     Object.entries(process.env)
       .filter(([name]) => !/^(npm_|OTEL_|PLEXUS_)/i.test(name))
@@ -117,6 +117,7 @@ function startServer([command, ...args], { home, project }) {
       COPILOT_SESSION_CWD: project,
       PLEXUS_HOME: home,
       XDG_CONFIG_HOME: home,
+      ...env,
     },
     stdio: ["pipe", "pipe", "pipe"],
     windowsHide: true,
@@ -206,3 +207,30 @@ for (const [name, files] of Object.entries({ "nothing in it": {}, ...breaking })
     await answersFor(commands["plugin/.mcp.json"], place);
   });
 }
+
+// The folder npx is given in place of the project may be no project either.
+for (const [name, command] of Object.entries(commands)) {
+  test(`the server starts for a home folder inside a project that breaks npx: ${name}`, async (t) => {
+    const place = scratch(t, "My Project");
+    const around = path.dirname(place.project);
+    for (const [file, text] of Object.entries({ ...breaking["a PLexus checkout that is not built"], ".npmrc": noRegistry })) {
+      fs.mkdirSync(path.dirname(path.join(around, file)), { recursive: true });
+      fs.writeFileSync(path.join(around, file), text);
+    }
+    fs.mkdirSync(place.home);
+    putImage(place.home, "My Project");
+    // npm keeps the settings and the cache of the user who runs the tests.
+    const user = { npm_config_userconfig: path.join(os.homedir(), ".npmrc"), ...(process.platform !== "win32" && { npm_config_cache: path.join(os.homedir(), ".npm") }) };
+    await answersFor(command, { ...place, env: { HOME: place.home, USERPROFILE: place.home, ...user } });
+  });
+}
+
+test("the server starts in a project a drive letter stands for", { skip: process.platform !== "win32" && "Windows has drive letters" }, async (t) => {
+  const { home, project } = scratch(t, "PLexus", breaking["a PLexus checkout that is not built"]);
+  const drive = [..."PQRSTUVW"].map((letter) => `${letter}:`).find((name) => !fs.existsSync(`${name}\\`));
+  assert.equal(spawnSync("subst", [drive, project]).status, 0);
+  t.after(() => spawnSync("subst", [drive, "/d"]));
+  await withServer(commands["plugin/.mcp.json"], { home, project: `${drive}\\` }, async (_ask, { serverInfo }) => {
+    assert.deepEqual([serverInfo.name, serverInfo.version], ["plexus", plexus]);
+  });
+});
