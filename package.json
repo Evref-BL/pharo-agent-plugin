@@ -10,7 +10,7 @@
   },
   "type": "module",
   "bin": {
-    "pharo-agent": "src/cli.js"
+    "pharo-agent": "src/start.cjs"
   },
   "files": [
     "src",

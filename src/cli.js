@@ -1,6 +1,7 @@
 #!/usr/bin/env node
+import os from "node:os";
 import { anyHost, hosts, install, Refusal, skillsDirectory, thisRelease } from "./install.js";
-import { npx } from "./npx.js";
+import { commandLine, npx, outsideProject } from "./npx.js";
 
 const usage = `Usage: pharo-agent install [--host <${Object.keys(hosts).join("|")}>]
        pharo-agent report [--session ID] [options]
@@ -69,7 +70,7 @@ async function main(argv) {
       fetchPlexus(done.release.plexus),
       ...(key === undefined
         ? [
-            `A host that does not read ${done.config} takes the pharo server in its own MCP settings, as a local command: ${done.command.join(" ")}`,
+            `A host that does not read ${done.config} takes the pharo server in its own MCP settings, as a local command: ${commandLine(done.command)}`,
           ]
         : []),
       ...(done.notice ? [done.notice] : []),
@@ -91,10 +92,15 @@ async function main(argv) {
 /**
  * Fetches the server's PLexus into npx's cache now, as the host's first
  * session would. A session that ended during that fetch left the next one
- * without the server until its lock went stale.
+ * without the server until its lock went stale. It runs in the home folder,
+ * out of reach of a Node the project installs.
  */
 function fetchPlexus(version) {
-  const fetched = npx(["--yes", `@evref-bl/plexus@${version}`, "--version"], { encoding: "utf8", timeout: 300_000 });
+  const fetched = npx(["--yes", ...outsideProject, `@evref-bl/plexus@${version}`, "--version"], {
+    cwd: os.homedir(),
+    encoding: "utf8",
+    timeout: 300_000,
+  });
   return fetched.status === 0
     ? `  npx: PLexus ${version} fetched, so the first session starts at once`
     : `  npx: PLexus ${version} could not be fetched now; the first session fetches it`;
