@@ -117,7 +117,7 @@ every image: Iceberg there shows its changes. A project's images are those of
 its scope, the name of the project's directory and a hash of its path, so each
 directory has its own. An image takes one writer, so an agent creates one per
 subject rather than share one. [PLexus's
-documentation](https://github.com/Evref-BL/PLexus/blob/v1.15.0/docs/mcp-server.md)
+documentation](https://github.com/Evref-BL/PLexus/blob/v1.16.0/docs/mcp-server.md)
 says what each tool does.
 
 **The tools of each running image.** Every call names the image it is for: a
@@ -180,7 +180,7 @@ sent anywhere else, except traces, when you configure an exporter (below).
 
 PLexus traces the calls it serves with OpenTelemetry once its settings name an
 exporter, and sends nothing otherwise.
-[PLexus's observability guide](https://github.com/Evref-BL/PLexus/blob/v1.15.0/docs/observability.md)
+[PLexus's observability guide](https://github.com/Evref-BL/PLexus/blob/v1.16.0/docs/observability.md)
 says where the settings go and what each span holds.
 
 ## Privacy
@@ -204,7 +204,7 @@ them. Only this leaves it:
   missing, or run the server's command yourself, which prints npm's error:
 
   ```sh
-  npx --yes "--prefix=~//" --location=global --global=false @evref-bl/plexus@1.15.0 --version
+  npx --yes "--prefix=~//" --location=global --global=false @evref-bl/plexus@1.16.0 --version
   ```
 
   In Claude Code, `/mcp` shows the server's state and connects it again.
