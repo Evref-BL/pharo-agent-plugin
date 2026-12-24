@@ -116,13 +116,13 @@ test("the Codex marketplace exposes the plugin's folder", () => {
 
 // A repository that keeps merged branches keeps every proposal's unless the
 // merge deletes it, and a proposal per release would leave a failed one open
-// beside the next, both moving the same pin.
+// beside the next, both moving the same pin. `gh pr merge --auto` returns
+// before the merge and deletes nothing, so the step does once it is merged.
 test("the timeline's pin moves on one branch, which the merge deletes", () => {
   const workflow = fs.readFileSync(path.join(root, ".github/workflows/update-timeline.yml"), "utf8");
   assert.deepEqual([...workflow.matchAll(/^\s+branch: (.*)$/gm)].map((match) => match[1]), ["automation/update-timeline"]);
   assert.match(workflow, /^\s+delete-branch: true$/m);
-  assert.match(workflow, /gh pr merge "\$PR_NUMBER" --squash --delete-branch/);
-  assert.doesNotMatch(workflow, /--auto\b/);
+  assert.match(workflow, /MERGED\)\n\s+gh api --silent -X DELETE "repos\/\$GITHUB_REPOSITORY\/git\/refs\/heads\/\$BRANCH"/);
 });
 
 test("the plugin's page links PLexus's documentation as of the release it pins", () => {
